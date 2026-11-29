@@ -183,3 +183,33 @@ def test_quarantine_treats_a_row_missing_the_column_as_null():
     t = ToyTable("orders", rows=({"id": 1}, {"id": 2, "amount": 5}))
     out, rep = T.quarantine_records(t, "amount", "is_null")
     assert [r["id"] for r in out.rows] == [2] and rep.changed == 1
+
+
+def test_replay_window_matches_nested_values_by_content():
+    def row(i, tags, meta):
+        return {"id": i, "event_ts": "2026-03-01T10:00:00", "tags": tags, "meta": meta}
+
+    held = row(1, ["a", "b"], {"x": 1, "y": [2]})
+    same = row(1, ["a", "b"], {"y": [2], "x": 1})  # object key order does not matter
+    reordered = row(1, ["b", "a"], {"x": 1, "y": [2]})  # list order does
+    t = ToyTable("events", rows=(held,), source=(same, reordered, dict(reordered)))
+    out, rep = T.replay_window(t, "2026-03-01T10:00", "2026-03-01T10:01")
+    assert out.rows == (held, reordered) and rep.changed == 1
+    again, rep2 = T.replay_window(out, "2026-03-01T10:00", "2026-03-01T10:01")
+    assert rep2.changed == 0 and again.rows == out.rows
+
+
+@pytest.mark.parametrize(
+    "first, other",
+    [
+        (["a", 1], ["a", 2]),
+        ({"a": [1]}, {"a": [2]}),
+        ([], {}),
+        ([["a", 1]], {"a": 1}),
+    ],
+)
+def test_deduplicate_on_nested_key_values(first, other):
+    rows = ({"k": first, "v": 1}, {"k": other, "v": 2}, {"k": first, "v": 3})
+    out, rep = apply_action(ToyTable("events", rows=rows), act("deduplicate", key="k", keep="latest", table="events"))
+    assert [r["v"] for r in out.rows] == [2, 3] and rep.changed == 1
+    assert out.rows[0]["k"] == other  # kept rows hold the original values

@@ -91,6 +91,18 @@ def quarantine_records(t: ToyTable, column: str, condition: str) -> Tuple[ToyTab
     )
 
 
+def _freeze(v: Any) -> Any:
+    """A hashable stand-in for a value, so nested lists and objects compare by content.
+
+    The type tags keep a list apart from an object holding the same items.
+    """
+    if isinstance(v, dict):
+        return (dict, frozenset((k, _freeze(x)) for k, x in v.items()))
+    if isinstance(v, list):
+        return (list, tuple(_freeze(x) for x in v))
+    return v
+
+
 def deduplicate(t: ToyTable, key: str, keep: str) -> Tuple[ToyTable, ToolReport]:
     if keep not in ("latest", "earliest"):
         raise ToolError(f"unsupported keep: {keep}")
@@ -98,7 +110,7 @@ def deduplicate(t: ToyTable, key: str, keep: str) -> Tuple[ToyTable, ToolReport]
     order = list(t.rows) if keep == "earliest" else list(reversed(t.rows))
     seen, kept = set(), []
     for r in order:
-        k = r.get(key)
+        k = _freeze(r.get(key))
         if k is not None and k in seen:
             continue
         seen.add(k)
@@ -110,7 +122,7 @@ def deduplicate(t: ToyTable, key: str, keep: str) -> Tuple[ToyTable, ToolReport]
 
 def _identity(r: Row) -> Tuple[Tuple[str, Any], ...]:
     """A row's content as a set key, ignoring the column that repartition adds."""
-    return tuple(sorted((k, v) for k, v in r.items() if k != "_partition"))
+    return tuple(sorted((k, _freeze(v)) for k, v in r.items() if k != "_partition"))
 
 
 def replay_window(t: ToyTable, start: str, end: str) -> Tuple[ToyTable, ToolReport]:

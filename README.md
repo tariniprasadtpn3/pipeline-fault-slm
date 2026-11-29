@@ -146,7 +146,9 @@ be logged as applied. `replay_window` is idempotent,
 compares `event_ts` in UTC and does not re-add a row that is already in the table
 or its quarantine, including after `repartition` or after `event_ts` has been
 normalized. Rows are matched on content, so a row changed in other ways (for
-example by a column rename) is not recognised.
+example by a column rename) is not recognised. Nested values (JSON lists and
+objects) are compared by content, both there and when `deduplicate` keys on
+such a column.
 
 ## Agent loop
 
