@@ -80,3 +80,11 @@ def test_baseline_actions_pass_through_model():
     rec = TEST[0]
     res = ActionModel(MockModel([json.dumps(diagnose(_log(rec)))])).predict(_log(rec))
     assert res.ok
+
+
+def test_reply_with_a_repeated_key_is_retried():
+    ambiguous = json.dumps(GOOD).replace('"keep": "latest"', '"keep": "earliest", "keep": "latest"')
+    m = MockModel([ambiguous, json.dumps(GOOD)])
+    res = ActionModel(m, max_retries=1).predict("x")
+    assert res.ok and res.action == GOOD and res.attempts == 2
+    assert "duplicate key 'keep'" in m.calls[1][0][-1]["content"]

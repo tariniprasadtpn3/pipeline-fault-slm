@@ -116,3 +116,23 @@ def test_partition_count_is_bounded():
     assert validate_action(repartition(MAX_PARTITIONS)).ok
     assert not validate_action(repartition(MAX_PARTITIONS + 1)).ok
     assert not validate_action(repartition(10**12)).ok
+
+
+@pytest.mark.parametrize(
+    "text, key",
+    [
+        ('{"action": "quarantine_records", "action": "deduplicate", '
+         '"params": {"key": "event_id", "table": "events", "keep": "latest"}}', "action"),
+        ('{"action": "deduplicate", "params": {}, '
+         '"params": {"key": "event_id", "table": "events", "keep": "latest"}}', "params"),
+        ('{"action": "deduplicate", '
+         '"params": {"key": "order_id", "key": "event_id", "table": "events", "keep": "latest"}}', "key"),
+        ('{"action": "deduplicate", '
+         '"params": {"key": "event_id", "table": "events", "keep": "latest", "keep": "latest"}}', "keep"),
+    ],
+    ids=["action", "params", "conflicting-param", "repeated-same-value"],
+)
+def test_parse_action_rejects_repeated_keys(text, key):
+    r = parse_action(text)
+    assert not r.ok and r.action is None
+    assert r.errors == [f"invalid JSON: duplicate key {key!r}"]

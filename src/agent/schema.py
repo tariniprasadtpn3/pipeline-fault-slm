@@ -4,8 +4,9 @@ Model output is untrusted text. Before anything is executed it must parse as
 JSON and match the closed action vocabulary: a known action name, exactly the
 required parameters for that action, and well-formed parameter values. Extra
 or missing parameters are rejected rather than ignored, so a hallucinated
-field can never reach a tool. Malformed output of any shape is reported as a
-validation error, not raised.
+field can never reach a tool. An object that repeats a key is rejected too: a
+plain JSON parser would silently keep the last value. Malformed output of any
+shape is reported as a validation error, not raised.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from src.faults import ACTIONS
 
@@ -97,6 +98,16 @@ def validate_action(obj: Any) -> ValidationResult:
     return ValidationResult(not errors, errors, obj if not errors else None)
 
 
+def _unique_keys(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+    """`json.loads` hook that refuses an object naming the same key twice."""
+    obj: Dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate key {key!r}")
+        obj[key] = value
+    return obj
+
+
 def parse_action(text: str) -> ValidationResult:
     """Parse raw model output and validate it. Tolerates a ```json fence."""
     if not isinstance(text, str):
@@ -105,7 +116,7 @@ def parse_action(text: str) -> ValidationResult:
     if s.startswith("```"):
         s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s).strip()
     try:
-        obj = json.loads(s)
+        obj = json.loads(s, object_pairs_hook=_unique_keys)
     except (ValueError, RecursionError) as e:  # also oversized ints, deep nesting
         return ValidationResult(False, [f"invalid JSON: {e}"])
     return validate_action(obj)
