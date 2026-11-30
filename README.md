@@ -26,7 +26,7 @@ pipeline-fault-slm/
 ├── src/
 │   ├── faults/      # synthetic fault generator
 │   ├── baseline/    # keyword/rule-based diagnoser
-│   ├── dataset/     # train/val/test builder (instruction-tuning JSONL)
+│   ├── dataset/     # train/val/test and reworded test builders (JSONL)
 │   ├── agent/       # action validation, safe tools, agent loop, audit log
 │   ├── inference/   # constrained JSON inference wrapper and mock model
 │   ├── demo/        # local web demo (standard library only)
@@ -55,7 +55,8 @@ pipeline-fault-slm/
 Every roadmap step has code and CPU tests. The LoRA notebook has not been
 executed, so the only measured results are the rule baseline's
 ([docs/results.md](docs/results.md)): 100% on the templated synthetic test
-split, which is expected and does not yet show whether a model adds value.
+split and 0% on a reworded copy of it. Both are expected from how the splits are
+written, and neither yet shows whether a model adds value.
 
 ## Demo
 
@@ -83,6 +84,14 @@ python -m src.dataset.builder --out data --n 600 --seed 42
 Writes `train.jsonl`, `val.jsonl` and `test.jsonl` (80/10/10, stratified by
 fault type, disjoint by sample id). Each line has `prompt`, `completion` (the
 target JSON action) and a chat-style `messages` list for SFT trainers.
+
+```
+python -m src.dataset.reworded --out data --n 600 --seed 42
+```
+
+Writes `test_reworded.jsonl`: the same test faults and labels with the message
+lines rephrased in wording the rule baseline does not match, to check whether a
+predictor depends on the training templates. Ids end in `-R`.
 
 ## Validating model output
 
