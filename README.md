@@ -195,4 +195,5 @@ runs on CPU with no model or network; missing predictions count as invalid.
 The training notebook produces both model files: `hf_predictor(model, tokenizer)`
 in `src/inference/hf.py` runs a chat model on the test prompts and
 `write_predictions` saves its raw outputs, once with the LoRA adapter switched
-off (base model) and once with it on.
+off (base model) and once with it on. It does this for `test.jsonl` and again
+for the reworded split, writing `comparison.md` and `comparison_reworded.md`.

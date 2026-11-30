@@ -3,6 +3,7 @@ parse, and it uses the expected libraries and dataset files."""
 import ast
 import importlib
 import json
+import shlex
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -50,28 +51,59 @@ def test_repo_imports_resolve():
                 assert hasattr(module, alias.name), f"{node.module}.{alias.name}"
 
 
-def test_evaluation_cell_saves_base_and_tuned_predictions(tmp_path, monkeypatch, capsys):
-    """Run the last cell's Python on stubs: base outputs come with the adapter off."""
-    records = build_dataset(n=60, seed=5)["test"]
+def _run_cell(cell, namespace):
+    """Run one code cell on CPU. A `!python -m <module> ...` line calls that
+    module's `main()` with the same arguments, in its place in the cell."""
+    pending = []
+    for line in "".join(cell["source"]).splitlines():
+        if line.startswith("!python -m "):
+            exec("\n".join(pending), namespace)
+            pending = []
+            module, *args = shlex.split(line[len("!python -m "):])
+            importlib.import_module(module).main(args)
+        else:
+            pending.append(line)
+    exec("\n".join(pending), namespace)
+
+
+def test_evaluation_cells_score_base_and_tuned_on_both_test_splits(tmp_path, monkeypatch, capsys):
+    """Run the two evaluation cells on stubs: base outputs come with the adapter off."""
+    records = build_dataset(n=600, seed=42)["test"]
     write_jsonl(records, tmp_path / "data" / "test.jsonl")
     monkeypatch.chdir(tmp_path)
     model = StubModel()
     tok = StubTokenizer(lambda adapter_on: "tuned" if adapter_on else "base")
-    trainer = SimpleNamespace(model=model)
-    exec(_python(_cells()[-1:]), {"trainer": trainer, "tok": tok})
-    for path, expected in (("preds_base.jsonl", "base"), ("preds_slm.jsonl", "tuned")):
-        preds = load_predictions(path)
-        assert set(preds) == {r["id"] for r in records}
-        assert set(preds.values()) == {expected}
+    namespace = {"trainer": SimpleNamespace(model=model), "tok": tok}
+    for cell in [c for c in _cells() if c["cell_type"] == "code"][-2:]:
+        _run_cell(cell, namespace)
+
+    ids = {r["id"] for r in records}
+    splits = (("", ids), ("_reworded", {i + "-R" for i in ids}))
+    for suffix, expected_ids in splits:
+        for system, output in (("base", "base"), ("slm", "tuned")):
+            preds = load_predictions(f"preds_{system}{suffix}.jsonl")
+            assert set(preds) == expected_ids
+            assert set(preds.values()) == {output}
+        report = Path(f"comparison{suffix}.md").read_text(encoding="utf-8")
+        for name in ("rule-baseline", "base-model", "slm-lora"):
+            assert f"| {name} | {len(records)} |" in report
+    # The reworded run really used the reworded prompts, not the templated ones.
+    prompts = [c[1]["content"] for c in tok.conversations]
+    templated = {r["prompt"] for r in records}
+    assert len(prompts) == 4 * len(records)
+    assert templated.isdisjoint(prompts[2 * len(records):])
     assert model.adapter_on
-    assert "lora-slm" in capsys.readouterr().out
+    assert "lora-slm (reworded)" in capsys.readouterr().out
 
 
-def test_evaluation_cell_runs_the_comparison_report():
-    src = _code(_cells()[-1:])
-    for needle in ("src.eval.compare", "base-model=preds_base.jsonl",
-                   "slm-lora=preds_slm.jsonl", "--out comparison.md"):
-        assert needle in src
+def test_comparison_reports_name_the_matching_prediction_files():
+    first, second = [_code([c]) for c in _cells() if c["cell_type"] == "code"][-2:]
+    for src, suffix in ((first, ""), (second, "_reworded")):
+        for needle in (f"--data data/test{suffix}.jsonl",
+                       f"base-model=preds_base{suffix}.jsonl",
+                       f"slm-lora=preds_slm{suffix}.jsonl",
+                       f"--out comparison{suffix}.md"):
+            assert needle in src
 
 
 def test_outputs_are_clean():

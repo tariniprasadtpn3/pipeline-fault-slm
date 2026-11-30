@@ -73,18 +73,21 @@ python -m src.eval.compare --data data/test_reworded.jsonl
 ## Adding model results
 
 The [training notebook](training.md) writes `preds_base.jsonl`,
-`preds_slm.jsonl` and `comparison.md`. To rebuild the report from saved
-predictions on any machine (no GPU needed):
+`preds_slm.jsonl` and `comparison.md`, and the `_reworded` versions of all three
+for the reworded split. To rebuild the reports from saved predictions on any
+machine (no GPU needed), build both splits as above, then:
 
 ```
 python -m src.eval.compare --data data/test.jsonl \
     --pred base-model=preds_base.jsonl --pred slm-lora=preds_slm.jsonl \
     --out comparison.md
+python -m src.eval.compare --data data/test_reworded.jsonl \
+    --pred base-model=preds_base_reworded.jsonl \
+    --pred slm-lora=preds_slm_reworded.jsonl \
+    --out comparison_reworded.md
 ```
 
-Copy the tables from `comparison.md` into this file.
-
-The notebook does not yet generate predictions for `test_reworded.jsonl`. Those
-records have their own ids (ending in `-R`), so predictions saved for
-`test.jsonl` count as missing there; run the models on the reworded prompts and
-pass the new files with `--data data/test_reworded.jsonl`.
+Copy the tables from `comparison.md` and `comparison_reworded.md` into this
+file. Reworded records have their own ids (ending in `-R`), so keep each
+prediction file with its split: predictions for the other split count as
+missing.
