@@ -1,6 +1,9 @@
 import json
 
+import pytest
+
 from src.dataset import build_dataset
+from src.dataset.reworded import build_reworded_test
 from src.eval import baseline_predictor, compare, format_comparison, predictions_predictor
 from src.eval.compare import main
 
@@ -40,3 +43,38 @@ def test_cli_writes_report(tmp_path, capsys):
     body = out.read_text()
     assert "| slm | " in body and "rule-baseline" in body
     assert "rule-baseline" in capsys.readouterr().out
+
+
+def _write_jsonl(path, rows):
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return path
+
+
+def _oracle_rows(records):
+    return [{"id": r["id"], "output": r["completion"]} for r in records]
+
+
+@pytest.mark.parametrize("rows", [_oracle_rows(TEST), []], ids=["other-split", "empty"])
+def test_cli_refuses_unmatched_predictions_and_writes_no_report(tmp_path, capsys, rows):
+    reworded = build_reworded_test(n=120, seed=5)  # same faults as TEST, ids end in -R
+    data = _write_jsonl(tmp_path / "reworded.jsonl", reworded)
+    pred = _write_jsonl(tmp_path / "preds_slm.jsonl", rows)
+    out = tmp_path / "comparison.md"
+    with pytest.raises(SystemExit) as exc:
+        main(["--data", str(data), "--pred", f"slm={pred}", "--out", str(out)])
+    assert exc.value.code == 2 and not out.exists()
+    err = capsys.readouterr().err
+    assert "slm" in err and str(pred) in err and "another split" in err
+
+
+@pytest.mark.parametrize("dropped", [0, 2])
+def test_cli_warns_only_when_predictions_are_missing(tmp_path, capsys, dropped):
+    data = _write_jsonl(tmp_path / "test.jsonl", TEST)
+    pred = _write_jsonl(tmp_path / "p.jsonl", _oracle_rows(TEST[dropped:]))
+    main(["--data", str(data), "--pred", f"slm={pred}"])
+    captured = capsys.readouterr()
+    assert "| slm | " in captured.out and "warning" not in captured.out
+    if dropped:
+        assert f"{dropped} of {len(TEST)} records have no prediction" in captured.err
+    else:
+        assert captured.err == ""

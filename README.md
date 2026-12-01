@@ -191,7 +191,10 @@ python -m src.eval.compare --data data/test.jsonl \
 on the same held-out split and prints a markdown table (valid JSON, action
 accuracy, exact match) with per-fault exact match. Model outputs generated on a
 GPU are passed as predictions JSONL (`{"id", "output"}` per line), so the report
-runs on CPU with no model or network; missing predictions count as invalid.
+runs on CPU with no model or network. Missing predictions count as invalid and the
+command warns how many there are. A predictions file with no id in common with the
+split (such as `preds_slm.jsonl` scored against `test_reworded.jsonl`) is refused
+instead of being reported as 0%.
 
 The training notebook produces both model files: `hf_predictor(model, tokenizer)`
 in `src/inference/hf.py` runs a chat model on the test prompts and

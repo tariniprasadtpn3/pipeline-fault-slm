@@ -89,5 +89,6 @@ python -m src.eval.compare --data data/test_reworded.jsonl \
 
 Copy the tables from `comparison.md` and `comparison_reworded.md` into this
 file. Reworded records have their own ids (ending in `-R`), so keep each
-prediction file with its split: predictions for the other split count as
-missing.
+prediction file with its split: the command refuses a file in which no id matches
+a record, such as predictions for the other split. If only some records lack a
+prediction, they count as invalid and a warning gives the number.

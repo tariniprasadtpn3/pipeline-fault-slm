@@ -4,7 +4,9 @@ Systems are named `prompt -> text` predictors (rule baseline, base model, tuned
 SLM). Model outputs generated elsewhere (for example on a Colab GPU) are read
 from a predictions JSONL with one `{"id": ..., "output": "<raw text>"}` per line,
 so the report itself needs no model, GPU or network. A record with no prediction
-counts as invalid output.
+counts as invalid output and the CLI warns about it. The CLI refuses a file that
+matches no record at all (for example one made from another split), so a mix-up is
+not reported as a 0% score.
 
 CLI:
     python -m src.eval.compare --data data/test.jsonl \
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from typing import Callable, Dict, Iterable, List, Optional
 
 from .harness import EvalReport, baseline_predictor, evaluate, load_jsonl
@@ -81,7 +84,20 @@ def main(argv: Optional[List[str]] = None) -> None:
         name, _, path = spec.partition("=")
         if not name or not path:
             ap.error(f"--pred expects NAME=FILE, got {spec!r}")
-        systems[name] = predictions_predictor(records, load_predictions(path))
+        preds = load_predictions(path)
+        missing = sum(r["id"] not in preds for r in records)
+        if records and missing == len(records):
+            ap.error(
+                f"{name} ({path}): no prediction id matches any record; "
+                "were the predictions made from another split?"
+            )
+        if missing:
+            print(
+                f"warning: {name} ({path}): {missing} of {len(records)} records have no "
+                "prediction and count as invalid",
+                file=sys.stderr,
+            )
+        systems[name] = predictions_predictor(records, preds)
     text = format_comparison(compare(records, systems))
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
