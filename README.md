@@ -158,7 +158,8 @@ or its quarantine, including after `repartition` or after `event_ts` has been
 normalized. Rows are matched on content, so a row changed in other ways (for
 example by a column rename) is not recognised. Nested values (JSON lists and
 objects) are compared by content, both there and when `deduplicate` keys on
-such a column.
+such a column. `repartition` puts keys that compare equal, such as `1` and `1.0`
+or the same object with its fields in another order, in the same partition.
 
 ## Agent loop
 

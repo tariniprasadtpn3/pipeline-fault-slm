@@ -214,6 +214,20 @@ def normalize_timestamps(t: ToyTable, column: str, timezone_name: str) -> Tuple[
     )
 
 
+def _canonical(v: Any) -> Any:
+    """One form for values that compare equal, so their text is the same.
+
+    Object fields are put in a fixed order, and ``1.0`` and ``True`` become 1.
+    """
+    if isinstance(v, dict):
+        return {k: _canonical(x) for k, x in sorted(v.items(), key=lambda kv: repr(kv[0]))}
+    if isinstance(v, list):
+        return [_canonical(x) for x in v]
+    if isinstance(v, bool) or (isinstance(v, float) and v.is_integer()):
+        return int(v)
+    return v
+
+
 def repartition(t: ToyTable, key: str, partitions: int) -> Tuple[ToyTable, ToolReport]:
     if not 1 <= partitions <= MAX_PARTITIONS:
         raise ToolError(f"partitions must be between 1 and {MAX_PARTITIONS}")
@@ -221,7 +235,7 @@ def repartition(t: ToyTable, key: str, partitions: int) -> Tuple[ToyTable, ToolR
     rows = _copy(t.rows)
     sizes = [0] * partitions
     for r in rows:
-        r["_partition"] = zlib.crc32(str(r.get(key)).encode()) % partitions
+        r["_partition"] = zlib.crc32(str(_canonical(r.get(key))).encode()) % partitions
         sizes[r["_partition"]] += 1
     return (
         replace(t, rows=tuple(rows), partitions=partitions),

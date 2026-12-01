@@ -1,3 +1,5 @@
+import zlib
+
 import pytest
 
 from src.agent import ToolError, ToyTable, apply_action
@@ -79,6 +81,31 @@ def test_apply_action_rejects_invalid_and_wrong_table():
         apply_action(t, {"action": "drop_table", "params": {}})
     with pytest.raises(ToolError, match="targets"):
         apply_action(t, act("repartition", key="a", table="payments", partitions=2))
+
+
+@pytest.mark.parametrize(
+    "a, b",
+    [
+        (1, 1.0),
+        (1, True),
+        (0, -0.0),
+        ({"a": 1, "b": 2}, {"b": 2, "a": 1}),
+        ([{"a": 1.0, "b": [2]}], [{"b": [2.0], "a": 1}]),
+    ],
+    ids=["int-float", "int-bool", "negative-zero", "field-order", "nested"],
+)
+def test_repartition_keeps_equal_keys_in_one_partition(a, b):
+    t = ToyTable("events", rows=({"user": a}, {"user": b}))
+    out, rep = T.repartition(t, "user", 4096)
+    assert out.rows[0]["_partition"] == out.rows[1]["_partition"]
+    assert sorted(rep.extra["sizes"])[-1] == 2
+    assert out.rows[0]["user"] is a and out.rows[1]["user"] is b  # values are not rewritten
+
+
+@pytest.mark.parametrize("value", ["u1", 7, 2.5, None])
+def test_repartition_hashes_the_text_of_a_plain_key(value):
+    out, _ = T.repartition(ToyTable("events", rows=({"user": value},)), "user", 4096)
+    assert out.rows[0]["_partition"] == zlib.crc32(str(value).encode()) % 4096
 
 
 @pytest.mark.parametrize("n", [0, 10**12])
