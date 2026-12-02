@@ -161,6 +161,11 @@ objects) are compared by content, both there and when `deduplicate` keys on
 such a column. `repartition` puts keys that compare equal, such as `1` and `1.0`
 or the same object with its fields in another order, in the same partition.
 
+The rule baseline (`src.baseline.diagnose`) validates its own action against this
+schema and returns `None` (no answer) when a rule matched but extracted an
+out-of-range value, such as a partition hint of 0 or a replay window that ends
+before it starts.
+
 ## Agent loop
 
 ```python

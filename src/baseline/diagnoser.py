@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Dict, Optional
 
+from src.agent.schema import validate_action
+
 Action = Dict[str, object]
 
 _TARGET = re.compile(r"target=(\w+)")
@@ -38,7 +40,19 @@ def extract_table(log: str) -> Optional[str]:
 
 
 def diagnose(log: str) -> Optional[Action]:
-    """Return the action for a failure log, or None if no rule matches."""
+    """Return the action for a failure log, or None if no rule matches.
+
+    A rule that matches but extracts values the action schema rejects (a
+    partition count of 0 or above the cap, a replay window that ends before it
+    starts) is treated as no answer rather than returned as an invalid action.
+    """
+    action = _diagnose(log)
+    if action is not None and not validate_action(action).ok:
+        return None
+    return action
+
+
+def _diagnose(log: str) -> Optional[Action]:
     table = extract_table(log)
     if table is None:
         return None

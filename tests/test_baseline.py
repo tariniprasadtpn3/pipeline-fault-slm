@@ -32,3 +32,30 @@ def test_skew_without_partition_hint_falls_back_to_128():
         "WARN  [p] partition skew: one partition holds 90% of rows for key 'region'"
     )
     assert diagnose(log)["params"]["partitions"] == 128
+
+
+def _skew_log(n):
+    return (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=events\n"
+        f"WARN  [p] partition skew: one partition holds 90% of rows for key 'region'; recommends {n} partitions"
+    )
+
+
+def test_out_of_range_partition_hint_is_no_answer_not_an_invalid_action():
+    assert diagnose(_skew_log(0)) is None
+    assert diagnose(_skew_log(99999)) is None
+    assert diagnose(_skew_log(4096))["params"]["partitions"] == 4096
+
+
+def test_inverted_late_window_is_no_answer_not_an_invalid_action():
+    log = (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+        "WARN  [p] late events dropped for window 2026-01-02T10:00 to 2026-01-02T09:00"
+    )
+    assert diagnose(log) is None
+
+
+def test_every_baseline_action_passes_schema_validation():
+    from src.agent import validate_action
+
+    assert all(validate_action(diagnose(s.log)).ok for s in generate_faults(200, seed=5))
