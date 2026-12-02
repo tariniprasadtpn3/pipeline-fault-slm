@@ -136,3 +136,19 @@ def test_parse_action_rejects_repeated_keys(text, key):
     r = parse_action(text)
     assert not r.ok and r.action is None
     assert r.errors == [f"invalid JSON: duplicate key {key!r}"]
+
+
+@pytest.mark.parametrize("count", ["NaN", "Infinity", "-Infinity", "4.0", "1e2", "true", "null", '"8"'])
+def test_partition_count_must_be_a_plain_integer(count):
+    text = (
+        '{"action": "repartition", "params": {"key": "id", "table": "orders", '
+        f'"partitions": {count}}}}}'
+    )
+    result = parse_action(text)
+    assert not result.ok and result.action is None
+    assert any("partitions" in e for e in result.errors)
+
+
+def test_unhashable_action_name_is_rejected_not_raised():
+    assert not validate_action({"action": ["deduplicate"], "params": {}}).ok
+    assert not validate_action({"action": {"a": 1}, "params": {}}).ok
