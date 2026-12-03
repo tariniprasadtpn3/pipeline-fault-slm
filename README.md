@@ -200,7 +200,9 @@ runs on CPU with no model or network. Missing predictions count as invalid and t
 command warns how many there are. A predictions file with no id in common with the
 split (such as `preds_slm.jsonl` scored against `test_reworded.jsonl`) is refused
 instead of being reported as 0%. So is a repeated system name, including
-`rule-baseline`, which would otherwise silently replace that row.
+`rule-baseline`, which would otherwise silently replace that row. A predictions
+file that repeats an id (for example two runs appended together) is refused too,
+rather than scoring only the last output for that record.
 
 The training notebook produces both model files: `hf_predictor(model, tokenizer)`
 in `src/inference/hf.py` runs a chat model on the test prompts and

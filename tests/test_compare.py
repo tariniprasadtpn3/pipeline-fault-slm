@@ -92,3 +92,16 @@ def test_cli_refuses_a_system_name_already_in_the_report(tmp_path, capsys, names
         main(args)
     assert exc.value.code == 2 and not out.exists()
     assert f"'{names[-1]}' is already in the report" in capsys.readouterr().err
+
+
+def test_cli_refuses_predictions_with_a_repeated_id(tmp_path, capsys):
+    data = _write_jsonl(tmp_path / "test.jsonl", TEST)
+    # two runs appended to one file: the later, wrong output would silently win
+    rows = _oracle_rows(TEST) + [{"id": TEST[0]["id"], "output": "restart it"}]
+    pred = _write_jsonl(tmp_path / "p.jsonl", rows)
+    out = tmp_path / "comparison.md"
+    with pytest.raises(SystemExit) as exc:
+        main(["--data", str(data), "--pred", f"slm={pred}", "--out", str(out)])
+    assert exc.value.code == 2 and not out.exists()
+    err = capsys.readouterr().err
+    assert str(pred) in err and f"'{TEST[0]['id']}' appears more than once" in err
