@@ -78,3 +78,17 @@ def test_cli_warns_only_when_predictions_are_missing(tmp_path, capsys, dropped):
         assert f"{dropped} of {len(TEST)} records have no prediction" in captured.err
     else:
         assert captured.err == ""
+
+
+@pytest.mark.parametrize("names", [["slm", "slm"], ["rule-baseline"]], ids=["repeated", "built-in"])
+def test_cli_refuses_a_system_name_already_in_the_report(tmp_path, capsys, names):
+    data = _write_jsonl(tmp_path / "test.jsonl", TEST)
+    pred = _write_jsonl(tmp_path / "p.jsonl", _oracle_rows(TEST))
+    out = tmp_path / "comparison.md"
+    args = ["--data", str(data), "--out", str(out)]
+    for name in names:
+        args += ["--pred", f"{name}={pred}"]
+    with pytest.raises(SystemExit) as exc:
+        main(args)
+    assert exc.value.code == 2 and not out.exists()
+    assert f"'{names[-1]}' is already in the report" in capsys.readouterr().err

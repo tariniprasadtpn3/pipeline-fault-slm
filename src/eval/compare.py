@@ -6,7 +6,8 @@ from a predictions JSONL with one `{"id": ..., "output": "<raw text>"}` per line
 so the report itself needs no model, GPU or network. A record with no prediction
 counts as invalid output and the CLI warns about it. The CLI refuses a file that
 matches no record at all (for example one made from another split), so a mix-up is
-not reported as a 0% score.
+not reported as a 0% score. It also refuses a system name used twice (including
+the built-in `rule-baseline`), which would silently replace a row of the report.
 
 CLI:
     python -m src.eval.compare --data data/test.jsonl \
@@ -84,6 +85,8 @@ def main(argv: Optional[List[str]] = None) -> None:
         name, _, path = spec.partition("=")
         if not name or not path:
             ap.error(f"--pred expects NAME=FILE, got {spec!r}")
+        if name in systems:  # a repeat would silently replace the earlier row
+            ap.error(f"--pred name {name!r} is already in the report; give each system its own name")
         preds = load_predictions(path)
         missing = sum(r["id"] not in preds for r in records)
         if records and missing == len(records):
