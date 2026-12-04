@@ -202,7 +202,9 @@ split (such as `preds_slm.jsonl` scored against `test_reworded.jsonl`) is refuse
 instead of being reported as 0%. So is a repeated system name, including
 `rule-baseline`, which would otherwise silently replace that row. A predictions
 file that repeats an id (for example two runs appended together) is refused too,
-rather than scoring only the last output for that record.
+rather than scoring only the last output for that record. A line without an `id`
+or without a string `output` is refused as well: an action saved as a nested
+JSON object instead of raw model text would otherwise be scored as invalid.
 
 The training notebook produces both model files: `hf_predictor(model, tokenizer)`
 in `src/inference/hf.py` runs a chat model on the test prompts and

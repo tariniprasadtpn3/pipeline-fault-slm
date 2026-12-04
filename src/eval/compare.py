@@ -9,7 +9,9 @@ matches no record at all (for example one made from another split), so a mix-up 
 not reported as a 0% score. It also refuses a system name used twice (including
 the built-in `rule-baseline`), which would silently replace a row of the report,
 and a predictions file that gives one id twice (for example two runs appended
-together), since only the last output would be scored.
+together), since only the last output would be scored. Every line needs an "id"
+and an "output" holding the raw model text as a string: an output saved as a
+nested JSON object is refused rather than silently scored as invalid.
 
 CLI:
     python -m src.eval.compare --data data/test.jsonl \
@@ -36,13 +38,20 @@ def predictions_predictor(records: Iterable[dict], preds: Dict[str, str]) -> Pre
 
 
 def load_predictions(path) -> Dict[str, str]:
-    """Read predictions JSONL as {id: output}. Raises ValueError on a repeated id."""
+    """Read predictions JSONL as {id: output}.
+
+    Raises ValueError on a repeated id, or on a line that is not an object with
+    an "id" and a string "output".
+    """
     preds: Dict[str, str] = {}
-    for r in load_jsonl(path):
+    for n, r in enumerate(load_jsonl(path), 1):
+        if not (isinstance(r, dict) and "id" in r and isinstance(r.get("output"), str)):
+            # str() on a parsed object would score a right answer as invalid JSON
+            raise ValueError(f'prediction {n} needs an "id" and a string "output" (the raw model text)')
         rec_id = str(r["id"])
         if rec_id in preds:  # a dict would silently keep only the last output
             raise ValueError(f"prediction id {rec_id!r} appears more than once")
-        preds[rec_id] = str(r["output"])
+        preds[rec_id] = r["output"]
     return preds
 
 

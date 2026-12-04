@@ -105,3 +105,25 @@ def test_cli_refuses_predictions_with_a_repeated_id(tmp_path, capsys):
     assert exc.value.code == 2 and not out.exists()
     err = capsys.readouterr().err
     assert str(pred) in err and f"'{TEST[0]['id']}' appears more than once" in err
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"id": TEST[1]["id"], "output": json.loads(TEST[1]["completion"])},  # parsed, not raw text
+        {"id": TEST[1]["id"], "output": None},
+        {"id": TEST[1]["id"]},
+        {"output": TEST[1]["completion"]},
+        ["not", "an", "object"],
+    ],
+    ids=["object-output", "null-output", "no-output", "no-id", "not-an-object"],
+)
+def test_cli_refuses_a_malformed_prediction_line(tmp_path, capsys, bad):
+    data = _write_jsonl(tmp_path / "test.jsonl", TEST)
+    pred = _write_jsonl(tmp_path / "p.jsonl", [_oracle_rows(TEST)[0], bad])
+    out = tmp_path / "comparison.md"
+    with pytest.raises(SystemExit) as exc:
+        main(["--data", str(data), "--pred", f"slm={pred}", "--out", str(out)])
+    assert exc.value.code == 2 and not out.exists()
+    err = capsys.readouterr().err
+    assert str(pred) in err and 'prediction 2 needs an "id" and a string "output"' in err
