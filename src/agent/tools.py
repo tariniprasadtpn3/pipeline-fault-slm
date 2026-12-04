@@ -65,6 +65,9 @@ def _require_column(t: ToyTable, column: str) -> None:
 
 
 def add_column_mapping(t: ToyTable, source: str, target: str) -> Tuple[ToyTable, ToolReport]:
+    # _partition belongs to repartition, which would overwrite data renamed into it
+    if "_partition" in (source, target):
+        raise ToolError("_partition is reserved for repartition")
     if any(target in r for r in t.rows):
         raise ToolError(f"target column already exists: {target}")
     if not any(source in r for r in t.rows):

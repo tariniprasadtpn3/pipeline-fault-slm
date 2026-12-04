@@ -148,7 +148,8 @@ table, report = apply_action(table, action)   # action: a validated model output
 `src/agent/tools.py` implements the six actions on an in-memory `ToyTable`.
 Tools are pure (they return a new table and a `ToolReport`, never mutate), the
 action is schema-validated and must target the supplied table, `add_column_mapping`
-refuses to overwrite an existing column, and `normalize_timestamps` quarantines
+refuses to overwrite an existing column or to rename from or to the internal
+`_partition` column that `repartition` writes, and `normalize_timestamps` quarantines
 values it cannot parse instead of guessing. `quarantine_records`, `deduplicate`,
 `normalize_timestamps` and `repartition` refuse a column that no row in a
 non-empty table has, so a misspelt or made-up name cannot quarantine every row or

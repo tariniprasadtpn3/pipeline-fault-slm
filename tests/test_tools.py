@@ -240,3 +240,13 @@ def test_deduplicate_on_nested_key_values(first, other):
     out, rep = apply_action(ToyTable("events", rows=rows), act("deduplicate", key="k", keep="latest", table="events"))
     assert [r["v"] for r in out.rows] == [2, 3] and rep.changed == 1
     assert out.rows[0]["k"] == other  # kept rows hold the original values
+
+
+@pytest.mark.parametrize("source,target", [("amount", "_partition"), ("_partition", "region")])
+@pytest.mark.parametrize("repartitioned", [False, True])
+def test_add_column_mapping_refuses_the_internal_partition_column(source, target, repartitioned):
+    t = ToyTable("orders", rows=({"id": 1, "amount": 50},))
+    if repartitioned:
+        t, _ = T.repartition(t, "id", 4)
+    with pytest.raises(ToolError, match="reserved"):
+        apply_action(t, act("add_column_mapping", source=source, target=target, table="orders"))
