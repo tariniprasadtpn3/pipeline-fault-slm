@@ -61,6 +61,23 @@ ACTION_PARAMS: Dict[str, Dict[str, Callable[[Any], bool]]] = {
 
 assert set(ACTION_PARAMS) == set(ACTIONS), "schema must cover exactly the action vocabulary"
 
+# The same value rules as JSON Schema, by param name, for grammar-guided decoders.
+# A param means the same thing in every action that takes it. The validators above
+# stay authoritative: a pattern cannot tell whether a date exists on the calendar.
+# "pattern" is a search in JSON Schema, so each one is anchored.
+_IDENT_SCHEMA = {"type": "string", "pattern": f"^{_IDENT.pattern}$"}
+_MINUTE_SCHEMA = {"type": "string", "pattern": f"^{_MINUTE.pattern}$"}
+
+PARAM_SCHEMAS: Dict[str, Dict[str, Any]] = {
+    **{name: _IDENT_SCHEMA for name in ("source", "target", "table", "column", "key")},
+    "condition": {"const": "is_null"},
+    "keep": {"enum": ["latest", "earliest"]},
+    "start": _MINUTE_SCHEMA,
+    "end": _MINUTE_SCHEMA,
+    "timezone": {"const": "UTC"},
+    "partitions": {"type": "integer", "minimum": 1, "maximum": MAX_PARTITIONS},
+}
+
 
 @dataclass(frozen=True)
 class ValidationResult:

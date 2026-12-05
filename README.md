@@ -134,7 +134,10 @@ result = model.predict(log)                     # ok, action, errors, attempts
 `{"action": "` to keep output inside a JSON action object, extracts the first
 balanced JSON object, validates it with the action schema and retries with the
 validation errors fed back. Unvalidated output is never returned as `ok`.
-`action_json_schema()` exports the vocabulary for grammar-guided decoders, and
+`action_json_schema()` exports the vocabulary for grammar-guided decoders,
+including value rules (identifier names, fixed choices, the partition range and
+the timestamp shape; calendar validity and window order are still checked only by
+the validator), and
 `ActionModel.as_predictor()` plugs any model into the eval harness. `MockModel`
 scripts replies for CPU-only tests.
 

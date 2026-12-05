@@ -10,17 +10,20 @@ The wrapper is model-agnostic. A *generator* is any callable
   JSON object in the reply is extracted (stray prose or fences are ignored)
 - schema validation through `parse_action`; invalid output is retried with the
   validation errors fed back, up to `max_retries`, and never returned as ok
-- `action_json_schema()` exports the closed vocabulary as a JSON Schema for
-  grammar-guided decoders (outlines, vLLM guided decoding, llama.cpp)
+- `action_json_schema()` exports the closed vocabulary and its value rules as a
+  JSON Schema for grammar-guided decoders (outlines, vLLM guided decoding,
+  llama.cpp)
 """
 
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from src.agent import ACTION_PARAMS, parse_action
+from src.agent.schema import PARAM_SCHEMAS
 from src.dataset.builder import SYSTEM_PROMPT, build_prompt
 
 PREFILL = '{"action": "'
@@ -55,7 +58,13 @@ def extract_json_object(text: str) -> Optional[str]:
 
 
 def action_json_schema() -> Dict[str, Any]:
-    """JSON Schema (draft 2020-12) of the closed action vocabulary."""
+    """JSON Schema (draft 2020-12) of the closed action vocabulary.
+
+    It limits param values too (identifier names, fixed choices, the partition
+    range, the shape of a timestamp). It cannot express every rule, such as a
+    replay window having to start before it ends, so output still has to go
+    through `parse_action`.
+    """
     branches = []
     for name, spec in sorted(ACTION_PARAMS.items()):
         branches.append(
@@ -65,7 +74,7 @@ def action_json_schema() -> Dict[str, Any]:
                     "action": {"const": name},
                     "params": {
                         "type": "object",
-                        "properties": {p: {} for p in sorted(spec)},
+                        "properties": {p: deepcopy(PARAM_SCHEMAS[p]) for p in sorted(spec)},
                         "required": sorted(spec),
                         "additionalProperties": False,
                     },

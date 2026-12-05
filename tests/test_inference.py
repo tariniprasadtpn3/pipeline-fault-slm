@@ -1,4 +1,5 @@
 import json
+import re
 
 from src.baseline import diagnose
 from src.dataset import build_dataset
@@ -74,6 +75,49 @@ def test_schema_covers_every_action_with_required_params():
         spec = ACTION_PARAMS[b["properties"]["action"]["const"]]
         assert set(b["properties"]["params"]["required"]) == set(spec)
         assert b["properties"]["params"]["additionalProperties"] is False
+
+
+def _allows(rule, value):
+    """Just the JSON Schema keywords that the exported value rules use."""
+    if "const" in rule:
+        return value == rule["const"]
+    if "enum" in rule:
+        return value in rule["enum"]
+    if rule["type"] == "integer":
+        return type(value) is int and rule["minimum"] <= value <= rule["maximum"]
+    return isinstance(value, str) and re.search(rule["pattern"], value) is not None
+
+
+def test_schema_value_rules_agree_with_the_validator():
+    from src.agent import ACTION_PARAMS
+
+    values = [
+        "orders", "_id2", "2bad", "a b", "a;drop", "", "is_null", "is_not_null", "latest", "newest",
+        "UTC", "IST", "2026-01-01T10:00", "2026-01-01 10:00", "2026-01-01T10:00:00",
+        0, 1, 4096, 4097, True, "8", None,
+    ]
+    for branch in action_json_schema()["oneOf"]:
+        name = branch["properties"]["action"]["const"]
+        rules = branch["properties"]["params"]["properties"]
+        assert set(rules) == set(ACTION_PARAMS[name])
+        for param, rule in rules.items():
+            for value in values:
+                assert _allows(rule, value) == ACTION_PARAMS[name][param](value), (name, param, value)
+
+
+def test_schema_accepts_every_generated_label():
+    rules = {b["properties"]["action"]["const"]: b["properties"]["params"]["properties"]
+             for b in action_json_schema()["oneOf"]}
+    for rec in TEST:
+        label = json.loads(rec["completion"])
+        for param, value in label["params"].items():
+            assert _allows(rules[label["action"]][param], value), (label["action"], param, value)
+
+
+def test_editing_an_exported_schema_does_not_change_the_next_one():
+    first = action_json_schema()
+    first["oneOf"][0]["properties"]["params"]["properties"]["table"]["pattern"] = ".*"
+    assert action_json_schema() != first
 
 
 def test_baseline_actions_pass_through_model():
