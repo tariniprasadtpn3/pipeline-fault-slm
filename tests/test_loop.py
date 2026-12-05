@@ -99,3 +99,44 @@ def test_bad_config_rejected():
         _loop([], allowed_actions=["drop_table"])
     with pytest.raises(ValueError):
         _loop([], max_steps=0)
+
+
+class FailingModel:
+    """Answers from a script, then raises like a model backend that dies."""
+
+    def __init__(self, *replies, error=RuntimeError("backend unavailable")):
+        self.inner = ActionModel(MockModel(list(replies)), max_retries=0) if replies else None
+        self.left, self.error = len(replies), error
+
+    def predict(self, log):
+        if not self.left:
+            raise self.error
+        self.left -= 1
+        return self.inner.predict(log)
+
+
+def test_model_exception_is_logged_and_stops_the_run(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    table = ToyTable("orders", rows=({"order_id": 1},))
+    result = AgentLoop(FailingModel(), audit_path=str(path)).run(table, "log")
+    assert result.stopped == "model_error"
+    assert result.table is table
+    entry = result.audit[0]
+    assert entry["status"] == "model_error"
+    assert entry["error"] == "RuntimeError: backend unavailable"
+    assert json.loads(path.read_text()) == entry
+
+
+def test_model_exception_keeps_earlier_applied_steps():
+    dedup = '{"action": "deduplicate", "params": {"table": "orders", "key": "order_id", "keep": "latest"}}'
+    table = ToyTable("orders", rows=({"order_id": 1}, {"order_id": 1}))
+    result = AgentLoop(FailingModel(dedup)).run(table, "log", next_log=lambda t: "next log")
+    assert result.stopped == "model_error"
+    assert [e["status"] for e in result.audit] == ["applied", "model_error"]
+    assert result.table.rows == ({"order_id": 1},)
+
+
+def test_keyboard_interrupt_is_not_swallowed():
+    loop = AgentLoop(FailingModel(error=KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        loop.run(ToyTable("orders"), "log")

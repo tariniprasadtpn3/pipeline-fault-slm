@@ -9,7 +9,9 @@ with the safe tools and records every step. Guardrails:
 * max steps: a hard cap on model calls per run;
 * repeat guard: the same action twice in a row stops the run;
 * nothing unvalidated runs: invalid model output and tool errors are logged
-  and stop the run instead of being retried blindly.
+  and stop the run instead of being retried blindly;
+* a model call that raises (out of memory, a dropped connection) is logged and
+  stops the run, so the audit log and the table so far are not lost.
 """
 
 from __future__ import annotations
@@ -22,14 +24,14 @@ from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional
 from .schema import ACTION_PARAMS
 from .tools import ToolError, ToyTable, apply_action
 
-STATUSES = ("applied", "dry_run", "invalid_output", "blocked", "tool_error", "repeat")
+STATUSES = ("applied", "dry_run", "model_error", "invalid_output", "blocked", "tool_error", "repeat")
 
 
 @dataclass
 class RunResult:
     table: ToyTable
     audit: List[Dict[str, Any]] = field(default_factory=list)
-    stopped: str = "done"  # done | max_steps | invalid_output | blocked | tool_error | repeat
+    stopped: str = "done"  # done | max_steps | model_error | invalid_output | blocked | tool_error | repeat
 
     @property
     def steps(self) -> int:
@@ -83,7 +85,12 @@ class AgentLoop:
             if result.steps >= self.max_steps:
                 result.stopped = "max_steps"
                 return result
-            pred = self.model.predict(current)
+            try:
+                pred = self.model.predict(current)
+            except Exception as e:  # any backend failure; Ctrl+C still propagates
+                self._log(result, "model_error", error=f"{type(e).__name__}: {e}")
+                result.stopped = "model_error"
+                return result
             if not pred.ok:
                 self._log(result, "invalid_output", errors=list(pred.errors))
                 result.stopped = "invalid_output"
