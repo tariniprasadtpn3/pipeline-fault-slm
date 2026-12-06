@@ -59,3 +59,21 @@ def test_every_baseline_action_passes_schema_validation():
     from src.agent import validate_action
 
     assert all(validate_action(diagnose(s.log)).ok for s in generate_faults(200, seed=5))
+
+
+def test_when_a_log_matches_several_rules_the_earlier_rule_wins():
+    log = (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+        "ERROR [p] expected column 'amount' not found; unexpected column 'amt' present\n"
+        "ERROR [p] null ratio for column 'amount' is 50%\n"
+        "ERROR [p] duplicate values for 'order_id'"
+    )
+    assert diagnose(log)["action"] == "add_column_mapping"
+    no_schema = "\n".join(log.splitlines()[:1] + log.splitlines()[2:])
+    assert diagnose(no_schema)["action"] == "quarantine_records"
+
+
+def test_the_first_target_in_the_log_names_the_table():
+    log = "starting run-1 target=orders\nretry target=other\nERROR duplicate values for 'k'"
+    assert extract_table(log) == "orders"
+    assert diagnose(log)["params"]["table"] == "orders"
