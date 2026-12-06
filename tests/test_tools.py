@@ -250,3 +250,19 @@ def test_add_column_mapping_refuses_the_internal_partition_column(source, target
         t, _ = T.repartition(t, "id", 4)
     with pytest.raises(ToolError, match="reserved"):
         apply_action(t, act("add_column_mapping", source=source, target=target, table="orders"))
+
+
+def test_deduplicate_keeps_every_row_with_a_null_or_missing_key():
+    rows = ({"k": None, "v": 1}, {"v": 2}, {"k": None, "v": 3}, {"k": 5, "v": 4}, {"k": 5, "v": 5})
+    t = ToyTable("events", rows=rows)
+    for keep, last in (("latest", 5), ("earliest", 4)):
+        out, rep = T.deduplicate(t, "k", keep)
+        assert [r["v"] for r in out.rows if r.get("k") is None] == [1, 2, 3]
+        assert [r["v"] for r in out.rows if r.get("k") == 5] == [last]
+        assert rep.changed == 1
+
+
+def test_deduplicate_refuses_an_unsupported_keep_value():
+    t = ToyTable("events", rows=({"k": 1},))
+    with pytest.raises(ToolError):
+        T.deduplicate(t, "k", "first")
