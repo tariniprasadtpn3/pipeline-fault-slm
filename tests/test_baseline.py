@@ -77,3 +77,38 @@ def test_the_first_target_in_the_log_names_the_table():
     log = "starting run-1 target=orders\nretry target=other\nERROR duplicate values for 'k'"
     assert extract_table(log) == "orders"
     assert diagnose(log)["params"]["table"] == "orders"
+
+
+_HEADER = "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+
+
+def test_empty_log_returns_none():
+    assert diagnose("") is None
+    assert extract_table("") is None
+
+
+def test_each_rule_maps_a_hand_written_log_to_its_action():
+    cases = [
+        (
+            "ERROR expected column 'amount' not found; unexpected column 'amt' present",
+            {"action": "add_column_mapping", "params": {"source": "amt", "target": "amount", "table": "orders"}},
+        ),
+        (
+            "ERROR null ratio for column 'email' is 40%",
+            {"action": "quarantine_records", "params": {"column": "email", "condition": "is_null", "table": "orders"}},
+        ),
+        (
+            "ERROR duplicate values for 'order_id' found",
+            {"action": "deduplicate", "params": {"key": "order_id", "table": "orders", "keep": "latest"}},
+        ),
+        (
+            "WARN late events dropped for window 2026-01-01T00:00 to 2026-01-01T06:00",
+            {"action": "replay_window", "params": {"table": "orders", "start": "2026-01-01T00:00", "end": "2026-01-01T06:00"}},
+        ),
+        (
+            "ERROR cannot parse timestamp 'x' in column 'created_at'",
+            {"action": "normalize_timestamps", "params": {"column": "created_at", "table": "orders", "timezone": "UTC"}},
+        ),
+    ]
+    for line, expected in cases:
+        assert diagnose(_HEADER + line) == expected, line
