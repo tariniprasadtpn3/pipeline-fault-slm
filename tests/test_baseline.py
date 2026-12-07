@@ -112,3 +112,18 @@ def test_each_rule_maps_a_hand_written_log_to_its_action():
     ]
     for line, expected in cases:
         assert diagnose(_HEADER + line) == expected, line
+
+
+def test_skew_rule_uses_the_partition_hint_on_a_hand_written_log():
+    line = (
+        "WARN partition skew: one partition holds 80% of rows for key 'region'; "
+        "recommends 64 partitions"
+    )
+    assert diagnose(_HEADER + line) == {
+        "action": "repartition",
+        "params": {"key": "region", "table": "orders", "partitions": 64},
+    }
+
+
+def test_a_log_with_only_a_header_returns_none():
+    assert diagnose(_HEADER) is None
