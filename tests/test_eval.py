@@ -68,3 +68,23 @@ def test_cli_reads_jsonl(tmp_path, capsys):
     assert len(load_jsonl(path)) == len(TEST)
     main(["--data", str(path)])
     assert "rule-baseline" in capsys.readouterr().out
+
+
+def test_baseline_predictor_says_no_action_for_an_unmatched_log():
+    prompt = "Failure log:\nnothing recognisable happened here\n\nReturn the remediation as JSON."
+    assert baseline_predictor(prompt) == "no action"
+    rec = {"prompt": prompt, "completion": _oracle(TEST[0]["prompt"]), "fault_type": "null_spike"}
+    rep = evaluate([rec], baseline_predictor)
+    assert rep.valid == 0 and rep.confusion["null_spike"][INVALID] == 1
+
+
+def test_fenced_json_output_is_scored_as_valid():
+    rep = evaluate(TEST, lambda p: "```json\n" + _oracle(p) + "\n```")
+    assert rep.valid_json_rate == rep.exact_match == 1.0
+
+
+def test_per_fault_counts_add_up_to_totals():
+    rep = evaluate(TEST, baseline_predictor)
+    assert sum(s["n"] for s in rep.per_fault.values()) == rep.n
+    assert sum(s["exact"] for s in rep.per_fault.values()) == rep.exact
+    assert all(sum(c.values()) == rep.per_fault[f]["n"] for f, c in rep.confusion.items())
