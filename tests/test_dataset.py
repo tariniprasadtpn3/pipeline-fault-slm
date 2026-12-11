@@ -57,3 +57,16 @@ def test_write_splits_roundtrip(tmp_path):
     rows = [json.loads(line) for line in paths["val"].read_text().splitlines()]
     assert rows and all("prompt" in r and "completion" in r for r in rows)
     assert len(rows) == len(build_dataset(60, seed=4)["val"])
+
+
+def test_smallest_size_puts_every_fault_in_every_split():
+    ds = build_dataset(18, seed=4)
+    for name in ds:
+        assert {r["fault_type"] for r in ds[name]} == set(FAULT_TYPES)
+
+
+@pytest.mark.parametrize("n", [0, 12, 17])
+def test_too_small_size_is_refused_and_writes_nothing(tmp_path, n):
+    with pytest.raises(ValueError, match="at least 18"):
+        write_splits(tmp_path / "out", n=n)
+    assert not (tmp_path / "out").exists()

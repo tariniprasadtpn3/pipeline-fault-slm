@@ -83,7 +83,9 @@ python -m src.dataset.builder --out data --n 600 --seed 42
 
 Writes `train.jsonl`, `val.jsonl` and `test.jsonl` (80/10/10, stratified by
 fault type, disjoint by sample id). Each line has `prompt`, `completion` (the
-target JSON action) and a chat-style `messages` list for SFT trainers.
+target JSON action) and a chat-style `messages` list for SFT trainers. An `--n`
+below 18 (three per fault type) is refused, since some fault types, or the whole
+val and test files, would be missing.
 
 ```
 python -m src.dataset.reworded --out data --n 600 --seed 42

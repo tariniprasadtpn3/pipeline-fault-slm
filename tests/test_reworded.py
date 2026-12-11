@@ -84,3 +84,9 @@ def test_cli_writes_jsonl(tmp_path, capsys):
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     assert rows == build_reworded_test(60, seed=4)
     assert str(path) in capsys.readouterr().out
+
+
+def test_cli_refuses_too_small_size(tmp_path):
+    with pytest.raises(ValueError, match="at least 18"):
+        main(["--out", str(tmp_path), "--n", "17"])
+    assert not list(tmp_path.iterdir())

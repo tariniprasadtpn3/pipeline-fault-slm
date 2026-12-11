@@ -23,6 +23,8 @@ SYSTEM_PROMPT = (
 
 DEFAULT_RATIOS = (0.8, 0.1, 0.1)
 SPLIT_NAMES = ("train", "val", "test")
+# A fault type needs three samples to appear in all three splits.
+MIN_SAMPLES = len(SPLIT_NAMES) * len(FAULT_TYPES)
 
 
 def build_prompt(log: str) -> str:
@@ -45,6 +47,12 @@ def to_record(sample: FaultSample) -> Dict[str, object]:
             {"role": "assistant", "content": completion},
         ],
     }
+
+
+def check_size(n: int) -> None:
+    """Refuse a size that would leave a fault type, or a whole split, missing."""
+    if n < MIN_SAMPLES:
+        raise ValueError(f"n must be at least {MIN_SAMPLES} so every fault type is in every split, got {n}")
 
 
 def split_samples(
@@ -72,6 +80,7 @@ def build_dataset(
     n: int = 600, seed: int = 42, ratios: Tuple[float, float, float] = DEFAULT_RATIOS
 ) -> Dict[str, List[Dict[str, object]]]:
     """Generate `n` faults and return {split: [record, ...]}."""
+    check_size(n)
     splits = split_samples(generate_faults(n, seed=seed), ratios)
     return {name: [to_record(s) for s in items] for name, items in splits.items()}
 

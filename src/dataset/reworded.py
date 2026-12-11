@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Tuple
 from src.faults import FaultSample, generate_faults
 from src.faults import generator as faults
 
-from .builder import split_samples, to_record, write_jsonl
+from .builder import check_size, split_samples, to_record, write_jsonl
 
 ID_SUFFIX = "-R"
 HEADER_LINES = 2  # "starting run ... target=<table>" and "reading batch rows=..."
@@ -103,6 +103,7 @@ def reword(sample: FaultSample, variant: int) -> FaultSample:
 
 def build_reworded_test(n: int = 600, seed: int = 42) -> List[Dict[str, object]]:
     """Records for the test split of `build_dataset(n, seed)`, reworded."""
+    check_size(n)
     used: Counter = Counter()
     records = []
     for sample in split_samples(generate_faults(n, seed=seed))["test"]:
