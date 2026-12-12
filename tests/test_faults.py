@@ -70,3 +70,27 @@ def test_partition_skew_log_states_the_partition_count_to_use():
     for s in skew:
         n = s.action["params"]["partitions"]
         assert f"recommends {n} partitions" in s.log
+
+
+def test_every_generated_action_passes_the_schema_validator():
+    from src.agent import parse_action
+
+    for seed in (0, 1, 7, 42):
+        for s in generate_faults(60, seed=seed):
+            result = parse_action(s.action_json())
+            assert result.ok, (s.sample_id, result.errors)
+            assert result.action == s.action
+
+
+def test_prefix_of_a_larger_run_is_not_required_but_ids_never_collide_across_seeds_within_a_run():
+    # ids only need to be unique inside one run; a different n must not repeat one inside itself
+    for n in (1, 6, 7, 13):
+        ids = [s.sample_id for s in generate_faults(n, seed=3)]
+        assert len(ids) == n and len(set(ids)) == n
+
+
+def test_baseline_recovers_the_generated_action_for_every_fault_type():
+    from src.baseline import diagnose
+
+    for s in generate_faults(120, seed=11):
+        assert diagnose(s.log) == s.action, s.sample_id
