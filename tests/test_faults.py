@@ -94,3 +94,16 @@ def test_baseline_recovers_the_generated_action_for_every_fault_type():
 
     for s in generate_faults(120, seed=11):
         assert diagnose(s.log) == s.action, s.sample_id
+
+
+def test_generated_params_are_internally_consistent_across_seeds():
+    for seed in (1, 7, 42):
+        for s in generate_faults(120, seed=seed):
+            p = s.action["params"]
+            if s.fault_type == "late_data":
+                assert p["start"] < p["end"]
+                assert p["start"].endswith(":00")
+            if s.fault_type == "schema_drift":
+                assert p["source"] != p["target"]
+            if s.fault_type == "partition_skew":
+                assert p["partitions"] in (64, 128, 256)
