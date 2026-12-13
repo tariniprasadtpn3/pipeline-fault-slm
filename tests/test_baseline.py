@@ -147,3 +147,18 @@ def test_a_target_in_a_later_line_is_still_found_when_the_header_is_missing_a_ne
         "action": "deduplicate",
         "params": {"key": "order_id", "table": "orders", "keep": "latest"},
     }
+
+
+def test_a_late_window_that_is_empty_or_not_a_real_date_is_no_answer():
+    head = "run=1 target=orders\nERROR "
+    empty = head + "late events dropped for window 2026-01-01T10:00 to 2026-01-01T10:00"
+    bad_date = head + "late events dropped for window 2026-02-30T10:00 to 2026-03-01T10:00"
+    assert diagnose(empty) is None
+    assert diagnose(bad_date) is None
+
+
+def test_a_partition_hint_above_the_cap_is_no_answer_not_an_invalid_action():
+    log = "target=orders\npartition skew: 90% in one partition for key 'k'\nrecommends 4097 partitions"
+    assert diagnose(log) is None
+    ok = log.replace("4097", "4096")
+    assert diagnose(ok)["params"]["partitions"] == 4096
