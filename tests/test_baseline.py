@@ -127,3 +127,23 @@ def test_skew_rule_uses_the_partition_hint_on_a_hand_written_log():
 
 def test_a_log_with_only_a_header_returns_none():
     assert diagnose(_HEADER) is None
+
+
+def test_crlf_line_endings_do_not_change_the_diagnosis():
+    for s in generate_faults(60, seed=11):
+        assert diagnose(s.log.replace("\n", "\r\n")) == s.action
+
+
+def test_diagnose_is_deterministic_and_does_not_mutate_its_result_between_calls():
+    s = generate_faults(6, seed=3)[0]
+    first = diagnose(s.log)
+    first["params"]["table"] = "tampered"
+    assert diagnose(s.log) == s.action
+
+
+def test_a_target_in_a_later_line_is_still_found_when_the_header_is_missing_a_newline():
+    log = "starting run-9 target=orders ERROR duplicate values for 'order_id'"
+    assert diagnose(log) == {
+        "action": "deduplicate",
+        "params": {"key": "order_id", "table": "orders", "keep": "latest"},
+    }
