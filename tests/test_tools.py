@@ -266,3 +266,31 @@ def test_deduplicate_refuses_an_unsupported_keep_value():
     t = ToyTable("events", rows=({"k": 1},))
     with pytest.raises(ToolError):
         T.deduplicate(t, "k", "first")
+
+
+@pytest.mark.parametrize("keep", ["latest", "earliest"])
+def test_deduplicate_keeps_surviving_rows_in_their_original_order(keep):
+    rows = tuple({"k": k, "n": n} for n, k in enumerate(["a", "b", "a", "c", "b"]))
+    t = ToyTable("orders", rows=rows)
+    out, rep = T.deduplicate(t, "k", keep)
+    assert [r["n"] for r in out.rows] == sorted(r["n"] for r in out.rows)
+    assert len(out.rows) == 3 and rep.changed == 2
+    assert t.rows == rows  # input table untouched
+
+
+def test_deduplicate_is_idempotent():
+    t = ToyTable("orders", rows=({"k": 1}, {"k": 1}, {"k": 2}))
+    once, _ = T.deduplicate(t, "k", "latest")
+    twice, rep = T.deduplicate(once, "k", "latest")
+    assert twice.rows == once.rows and rep.changed == 0
+
+
+def test_quarantine_is_idempotent_and_keeps_earlier_quarantined_rows():
+    old = {"id": 0, "v": None}
+    t = ToyTable("orders", rows=({"id": 1, "v": None}, {"id": 2, "v": 5}), quarantine=(old,))
+    once, rep1 = T.quarantine_records(t, "v", "is_null")
+    twice, rep2 = T.quarantine_records(once, "v", "is_null")
+    assert rep1.changed == 1 and rep2.changed == 0
+    assert once.quarantine == (old, {"id": 1, "v": None})
+    assert twice == once
+    assert t.rows == ({"id": 1, "v": None}, {"id": 2, "v": 5})
