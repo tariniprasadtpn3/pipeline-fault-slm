@@ -70,3 +70,25 @@ def test_too_small_size_is_refused_and_writes_nothing(tmp_path, n):
     with pytest.raises(ValueError, match="at least 18"):
         write_splits(tmp_path / "out", n=n)
     assert not (tmp_path / "out").exists()
+
+
+def test_different_seeds_give_different_data_but_same_split_sizes():
+    a = build_dataset(n=60, seed=1)
+    b = build_dataset(n=60, seed=2)
+    assert [len(a[k]) for k in a] == [len(b[k]) for k in b]
+    assert [r["prompt"] for r in a["train"]] != [r["prompt"] for r in b["train"]]
+
+
+def test_written_jsonl_lines_are_sorted_key_json_and_end_with_newline(tmp_path):
+    paths = write_splits(tmp_path, n=30, seed=3)
+    text = paths["test"].read_text(encoding="utf-8")
+    assert text.endswith("\n") and not text.endswith("\n\n")
+    for line in text.splitlines():
+        rec = json.loads(line)
+        assert line == json.dumps(rec, sort_keys=True)
+
+
+@pytest.mark.parametrize("ratios", [(0.8, 0.1, 0.1, 0.0), (0.9, 0.1), (1.0, 0.0, 0.0), (0.5, 0.6, -0.1)])
+def test_malformed_ratio_tuples_are_refused(ratios):
+    with pytest.raises(ValueError):
+        split_samples(generate_faults(30, seed=1), ratios)
