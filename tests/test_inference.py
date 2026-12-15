@@ -132,3 +132,32 @@ def test_reply_with_a_repeated_key_is_retried():
     res = ActionModel(m, max_retries=1).predict("x")
     assert res.ok and res.action == GOOD and res.attempts == 2
     assert "duplicate key 'keep'" in m.calls[1][0][-1]["content"]
+
+
+def test_extract_json_object_edge_cases():
+    # an unbalanced opening brace is skipped in favour of a later balanced object
+    assert extract_json_object('oops { then {"a": 1}') == '{"a": 1}'
+    # an escaped quote does not end the string, so the brace after it is still text
+    assert extract_json_object(r'{"a": "x\"}"}') == r'{"a": "x\"}"}'
+    # a truncated object (generation cut off) gives no result
+    assert extract_json_object('{"action": "deduplicate", "params": {') is None
+    assert extract_json_object("") is None
+
+
+def test_retry_history_grows_by_one_exchange_per_failed_attempt():
+    model = MockModel(["nonsense", "still nonsense", '{"action": "quarantine_records"}'])
+    res = ActionModel(model, max_retries=2).predict("log line")
+    assert res.attempts == 3 and not res.ok
+    sizes = [len(messages) for messages, _ in model.calls]
+    assert sizes == [2, 4, 6]
+    # every call uses the same prefill and the earlier reply is shown back to the model
+    assert {prefill for _, prefill in model.calls} == {'{"action": "'}
+    assert model.calls[1][0][2] == {"role": "assistant", "content": res.raw_outputs[0]}
+
+
+def test_as_predictor_passes_the_log_without_prompt_framing():
+    model = MockModel(['{"action": "x"}'])
+    predictor = ActionModel(model, max_retries=0).as_predictor()
+    predictor(TEST[0]["prompt"])
+    user_turn = model.calls[0][0][1]["content"]
+    assert user_turn == TEST[0]["prompt"]
