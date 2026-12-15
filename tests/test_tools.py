@@ -294,3 +294,29 @@ def test_quarantine_is_idempotent_and_keeps_earlier_quarantined_rows():
     assert once.quarantine == (old, {"id": 1, "v": None})
     assert twice == once
     assert t.rows == ({"id": 1, "v": None}, {"id": 2, "v": 5})
+
+
+def test_normalize_converts_offsets_to_utc_and_is_idempotent():
+    t = ToyTable("events", rows=(
+        {"id": 1, "event_ts": "2026-03-01T10:00:00+05:30"},
+        {"id": 2, "event_ts": "2026-03-01T04:30:00Z"},
+        {"id": 3, "event_ts": 0},
+    ))
+    once, rep = T.normalize_timestamps(t, "event_ts", "UTC")
+    assert [r["event_ts"] for r in once.rows] == [
+        "2026-03-01T04:30:00Z", "2026-03-01T04:30:00Z", "1970-01-01T00:00:00Z"]
+    assert rep.changed == 2 and not once.quarantine
+    twice, rep2 = T.normalize_timestamps(once, "event_ts", "UTC")
+    assert twice.rows == once.rows and rep2.changed == 0
+
+
+def test_normalize_keeps_rows_without_the_column_and_rejects_bool():
+    t = ToyTable("events", rows=(
+        {"id": 1, "event_ts": "2026-03-01T00:00:00Z"},
+        {"id": 2},
+        {"id": 3, "event_ts": True},
+    ))
+    out, rep = T.normalize_timestamps(t, "event_ts", "UTC")
+    assert [r["id"] for r in out.rows] == [1, 2]
+    assert [r["id"] for r in out.quarantine] == [3]
+    assert rep.extra["quarantined"] == 1
