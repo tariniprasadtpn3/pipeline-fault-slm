@@ -88,3 +88,21 @@ def test_per_fault_counts_add_up_to_totals():
     assert sum(s["n"] for s in rep.per_fault.values()) == rep.n
     assert sum(s["exact"] for s in rep.per_fault.values()) == rep.exact
     assert all(sum(c.values()) == rep.per_fault[f]["n"] for f, c in rep.confusion.items())
+
+
+def test_load_jsonl_skips_blank_lines(tmp_path):
+    path = tmp_path / "gaps.jsonl"
+    path.write_text(json.dumps(TEST[0]) + "\n\n   \n" + json.dumps(TEST[1]) + "\n\n")
+    assert [r["id"] for r in load_jsonl(path)] == [TEST[0]["id"], TEST[1]["id"]]
+
+
+def test_format_report_on_an_empty_run_shows_zero_rates():
+    text = format_report(evaluate([], _oracle), "empty")
+    assert "empty: n=0" in text and "valid_json=0.0%" in text and "exact_match=0.0%" in text
+
+
+def test_exact_matches_never_exceed_action_matches_or_valid_outputs():
+    rep = evaluate(TEST, baseline_predictor)
+    assert rep.exact <= rep.action_correct <= rep.valid <= rep.n
+    for s in rep.per_fault.values():
+        assert s["exact"] <= s["action"] <= s["valid"] <= s["n"]
