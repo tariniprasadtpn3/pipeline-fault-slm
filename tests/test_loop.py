@@ -140,3 +140,23 @@ def test_keyboard_interrupt_is_not_swallowed():
     loop = AgentLoop(FailingModel(error=KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):
         loop.run(ToyTable("orders"), "log")
+
+
+def test_repeat_guard_allows_same_action_when_not_consecutive():
+    logs = iter(["b", "c", None])
+    res = _loop([DEDUPE, QUAR, DEDUPE], max_steps=5).run(_table(), "a", next_log=lambda t: next(logs))
+    assert res.stopped == "done" and [e["status"] for e in res.audit] == ["applied"] * 3
+
+
+def test_dry_run_with_next_log_stops_after_one_step():
+    calls = []
+    res = _loop([DEDUPE, QUAR], dry_run=True).run(_table(), "a", next_log=lambda t: calls.append(t) or "more")
+    assert res.stopped == "done" and res.steps == 1 and calls == []
+
+
+def test_audit_file_appends_across_runs_and_steps_restart(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    for _ in range(2):
+        _loop([DEDUPE], audit_path=str(path)).run(_table(), "dups")
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len(entries) == 2 and [e["step"] for e in entries] == [1, 1]
