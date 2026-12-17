@@ -4,7 +4,7 @@ from wsgiref.util import setup_testing_defaults
 
 import pytest
 
-from src.demo import RuleModel, run_sample, sample_for, toy_table
+from src.demo import RuleModel, diagnose_log, run_sample, sample_for, toy_table
 from src.demo.app import MAX_BODY, make_app
 from src.faults import FAULT_TYPES
 from src.inference import ActionModel, MockModel
@@ -121,3 +121,32 @@ def test_plugged_in_model_hits_the_table_guardrail():
 def test_bad_requests(kwargs, code):
     status, _ = call(make_app(), **kwargs)
     assert status.startswith(code)
+
+
+@pytest.mark.parametrize("fault", FAULT_TYPES)
+def test_sample_for_is_reproducible_and_seed_sensitive(fault):
+    assert sample_for(fault, 5) == sample_for(fault, 5)
+    logs = {sample_for(fault, seed).log for seed in range(6)}
+    assert len(logs) > 1
+
+
+@pytest.mark.parametrize("fault", FAULT_TYPES)
+def test_toy_table_matches_sample_and_only_late_data_has_a_source(fault):
+    sample = sample_for(fault)
+    table = toy_table(sample)
+    assert table.name == sample.table
+    assert table.rows
+    assert bool(table.source) == (fault == "late_data")
+    assert not table.quarantine
+
+
+def test_diagnose_log_without_a_matching_rule_is_not_ok():
+    result = diagnose_log("INFO job finished in 12s", RuleModel())
+    assert not result.ok and result.action is None
+    assert result.errors == ["no rule matched this log"]
+
+
+def test_diagnose_log_matches_the_ground_truth_for_a_generated_log():
+    sample = sample_for("partition_skew")
+    result = diagnose_log(sample.log, RuleModel())
+    assert result.ok and result.action == sample.action
