@@ -320,3 +320,34 @@ def test_normalize_keeps_rows_without_the_column_and_rejects_bool():
     assert [r["id"] for r in out.rows] == [1, 2]
     assert [r["id"] for r in out.quarantine] == [3]
     assert rep.extra["quarantined"] == 1
+
+
+def test_repartition_sizes_sum_to_rows_and_match_assigned_partitions():
+    rows = tuple({"id": i, "k": f"key{i}"} for i in range(40))
+    out, rep = T.repartition(ToyTable("orders", rows=rows), "k", 5)
+    sizes = rep.extra["sizes"]
+    assert len(sizes) == 5 and sum(sizes) == 40 and rep.changed == 40
+    assert [sum(1 for r in out.rows if r["_partition"] == p) for p in range(5)] == sizes
+    assert out.partitions == 5
+
+
+def test_repartition_again_overwrites_the_partition_and_keeps_other_fields():
+    t = ToyTable("orders", rows=tuple({"id": i, "k": i} for i in range(20)))
+    once, _ = T.repartition(t, "k", 8)
+    twice, _ = T.repartition(once, "k", 3)
+    assert all(0 <= r["_partition"] < 3 for r in twice.rows)
+    assert [(r["id"], r["k"]) for r in twice.rows] == [(r["id"], r["k"]) for r in t.rows]
+    assert twice.partitions == 3 and "_partition" not in twice.columns
+
+
+def test_repartition_keeps_quarantine_and_source_untouched():
+    q, s = ({"id": 9, "k": None},), ({"id": 7, "k": 7},)
+    t = ToyTable("orders", rows=({"id": 1, "k": 1},), source=s, quarantine=q)
+    out, _ = T.repartition(t, "k", 4)
+    assert out.quarantine == q and out.source == s
+
+
+def test_repartition_into_one_partition_puts_every_row_in_zero():
+    t = ToyTable("orders", rows=tuple({"k": i} for i in range(6)))
+    out, rep = T.repartition(t, "k", 1)
+    assert {r["_partition"] for r in out.rows} == {0} and rep.extra["sizes"] == [6]
