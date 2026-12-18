@@ -90,3 +90,13 @@ def test_cli_refuses_too_small_size(tmp_path):
     with pytest.raises(ValueError, match="at least 18"):
         main(["--out", str(tmp_path), "--n", "17"])
     assert not list(tmp_path.iterdir())
+
+
+def test_variant_wraps_around_and_reword_leaves_the_sample_untouched():
+    for sample in SAMPLES[:30]:
+        n = len(TEMPLATES[sample.fault_type])
+        before = (sample.sample_id, sample.log, dict(sample.action))
+        assert reword(sample, n).log == reword(sample, 0).log
+        assert reword(sample, n + 1).log == reword(sample, 1).log
+        assert reword(sample, 0).sample_id == sample.sample_id + "-R"
+        assert (sample.sample_id, sample.log, dict(sample.action)) == before
