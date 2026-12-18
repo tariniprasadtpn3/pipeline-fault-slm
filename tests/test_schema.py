@@ -152,3 +152,40 @@ def test_partition_count_must_be_a_plain_integer(count):
 def test_unhashable_action_name_is_rejected_not_raised():
     assert not validate_action({"action": ["deduplicate"], "params": {}}).ok
     assert not validate_action({"action": {"a": 1}, "params": {}}).ok
+
+
+@pytest.mark.parametrize(
+    "name,param,value",
+    [
+        ("deduplicate", "keep", "Latest"),
+        ("deduplicate", "keep", "first"),
+        ("normalize_timestamps", "timezone", "utc"),
+        ("normalize_timestamps", "timezone", "Asia/Kolkata"),
+        ("quarantine_records", "condition", "IS_NULL"),
+        ("quarantine_records", "condition", "is_not_null"),
+    ],
+)
+def test_closed_choice_params_are_exact_and_case_sensitive(name, param, value):
+    good = {
+        "deduplicate": {"key": "event_id", "table": "events", "keep": "latest"},
+        "normalize_timestamps": {"column": "event_ts", "table": "events", "timezone": "UTC"},
+        "quarantine_records": {"column": "amount", "condition": "is_null", "table": "orders"},
+    }[name]
+    assert validate_action({"action": name, "params": good}).ok
+    bad = dict(good, **{param: value})
+    r = validate_action({"action": name, "params": bad})
+    assert not r.ok and r.action is None
+    assert any(f"invalid value for {param}" in e for e in r.errors)
+
+
+def test_replay_window_with_equal_start_and_end_is_rejected():
+    t = "2026-01-01T03:00"
+    r = validate_action({"action": "replay_window", "params": {"table": "orders", "start": t, "end": t}})
+    assert not r.ok
+    assert "replay window start must be before end" in r.errors
+
+
+@pytest.mark.parametrize("name", [None, 5, ["deduplicate"], {"a": 1}, ""])
+def test_non_string_or_empty_action_name_is_rejected(name):
+    r = validate_action({"action": name, "params": {}})
+    assert not r.ok and r.action is None
