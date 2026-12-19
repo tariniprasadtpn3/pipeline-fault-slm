@@ -162,3 +162,25 @@ def test_a_partition_hint_above_the_cap_is_no_answer_not_an_invalid_action():
     assert diagnose(log) is None
     ok = log.replace("4097", "4096")
     assert diagnose(ok)["params"]["partitions"] == 4096
+
+
+def test_a_log_with_extra_whitespace_and_unrelated_noise_still_matches_its_rule():
+    log = (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+        "\n"
+        "WARN  heartbeat ok\n"
+        "ERROR null ratio for column 'amount' is 50%\n"
+        "INFO  retrying\n"
+    )
+    assert diagnose(log) == {
+        "action": "quarantine_records",
+        "params": {"column": "amount", "condition": "is_null", "table": "orders"},
+    }
+
+
+def test_a_column_name_with_a_dash_is_no_answer_rather_than_a_partial_match():
+    log = (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+        "ERROR duplicate values for 'order-id' detected\n"
+    )
+    assert diagnose(log) is None
