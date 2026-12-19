@@ -351,3 +351,16 @@ def test_repartition_into_one_partition_puts_every_row_in_zero():
     t = ToyTable("orders", rows=tuple({"k": i} for i in range(6)))
     out, rep = T.repartition(t, "k", 1)
     assert {r["_partition"] for r in out.rows} == {0} and rep.extra["sizes"] == [6]
+
+
+def test_add_column_mapping_counts_only_rows_with_the_source_and_leaves_the_rest_alone():
+    t = ToyTable(
+        "orders",
+        rows=({"id": 1, "cust": "a"}, {"id": 2}, {"id": 3, "cust": None}),
+        source=({"id": 9, "cust": "z"},),
+        quarantine=({"id": 8, "cust": "q"},),
+    )
+    out, rep = T.add_column_mapping(t, "cust", "customer_id")
+    assert rep.changed == 2
+    assert out.rows == ({"id": 1, "customer_id": "a"}, {"id": 2}, {"id": 3, "customer_id": None})
+    assert out.source == t.source and out.quarantine == t.quarantine
