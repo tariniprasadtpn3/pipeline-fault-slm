@@ -5,7 +5,7 @@ import pytest
 from src.dataset import build_dataset
 from src.dataset.reworded import build_reworded_test
 from src.eval import baseline_predictor, compare, format_comparison, predictions_predictor
-from src.eval.compare import main
+from src.eval.compare import load_predictions, main, write_predictions
 
 TEST = build_dataset(n=120, seed=5)["test"]
 
@@ -127,3 +127,25 @@ def test_cli_refuses_a_malformed_prediction_line(tmp_path, capsys, bad):
     assert exc.value.code == 2 and not out.exists()
     err = capsys.readouterr().err
     assert str(pred) in err and 'prediction 2 needs an "id" and a string "output"' in err
+
+
+def test_write_then_load_predictions_round_trips_raw_text(tmp_path):
+    path = tmp_path / "preds.jsonl"
+    write_predictions(TEST, lambda p: "naïve ✓ \"quoted\"\nline2", path)
+    preds = load_predictions(path)
+    assert set(preds) == {r["id"] for r in TEST}
+    assert set(preds.values()) == {"naïve ✓ \"quoted\"\nline2"}
+
+
+def test_load_predictions_stringifies_numeric_ids_and_keeps_empty_output(tmp_path):
+    path = tmp_path / "preds.jsonl"
+    path.write_text('{"id": 7, "output": ""}\n{"id": "8", "output": "x"}\n', encoding="utf-8")
+    assert load_predictions(path) == {"7": "", "8": "x"}
+
+
+def test_replayed_write_predictions_scores_like_the_original(tmp_path):
+    path = tmp_path / "preds.jsonl"
+    write_predictions(TEST, baseline_predictor, path)
+    replay = predictions_predictor(TEST, load_predictions(path))
+    reps = compare(TEST, {"orig": baseline_predictor, "replay": replay})
+    assert reps["orig"].exact_match == reps["replay"].exact_match == 1.0
