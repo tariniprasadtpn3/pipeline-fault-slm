@@ -92,3 +92,29 @@ def test_written_jsonl_lines_are_sorted_key_json_and_end_with_newline(tmp_path):
 def test_malformed_ratio_tuples_are_refused(ratios):
     with pytest.raises(ValueError):
         split_samples(generate_faults(30, seed=1), ratios)
+
+
+def test_split_samples_with_fewer_than_three_per_fault_puts_all_in_train():
+    samples = [s for s in generate_faults(60, seed=6)]
+    two_each = []
+    for fault in FAULT_TYPES:
+        two_each += [s for s in samples if s.fault_type == fault][:2]
+    out = split_samples(two_each)
+    assert len(out["train"]) == len(two_each)
+    assert out["val"] == [] and out["test"] == []
+
+
+def test_split_samples_is_independent_of_input_order():
+    samples = generate_faults(90, seed=8)
+    forward = split_samples(samples)
+    backward = split_samples(list(reversed(samples)))
+    for name in forward:
+        assert [s.sample_id for s in forward[name]] == [s.sample_id for s in backward[name]]
+
+
+def test_write_jsonl_creates_missing_parents_and_empty_file_for_no_records(tmp_path):
+    from src.dataset.builder import write_jsonl
+
+    target = tmp_path / "a" / "b" / "empty.jsonl"
+    write_jsonl([], target)
+    assert target.exists() and target.read_text() == ""
