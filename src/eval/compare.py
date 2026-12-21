@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional
 
 from .harness import EvalReport, baseline_predictor, evaluate, load_jsonl
@@ -72,8 +73,13 @@ def load_predictions(path) -> Dict[str, str]:
 
 
 def write_predictions(records: Iterable[dict], predict: Predictor, path) -> None:
-    """Run `predict` on every record and save the raw outputs as predictions JSONL."""
-    with open(path, "w", encoding="utf-8") as fh:
+    """Run `predict` on every record and save the raw outputs as predictions JSONL.
+
+    Missing parent folders are created.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as fh:
         for r in records:
             fh.write(json.dumps({"id": r["id"], "output": predict(r["prompt"])}) + "\n")
 
@@ -143,8 +149,9 @@ def main(argv: Optional[List[str]] = None) -> None:
             ap.error(f"{name} ({path}): {e}")
     text = format_comparison(compare(records, systems))
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(text + "\n")
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text + "\n", encoding="utf-8")
     print(text)
 
 

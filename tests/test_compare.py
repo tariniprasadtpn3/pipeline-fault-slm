@@ -180,3 +180,14 @@ def test_cli_refuses_conflicting_outputs_for_a_shared_prompt(tmp_path, capsys):
     assert exc.value.code == 2 and not out.exists()
     err = capsys.readouterr().err
     assert str(pred) in err and "have the same prompt" in err
+
+
+def test_cli_and_write_predictions_create_missing_folders(tmp_path):
+    data = tmp_path / "test.jsonl"
+    data.write_text("\n".join(json.dumps(r) for r in TEST), encoding="utf-8")
+    pred = tmp_path / "preds" / "run1" / "slm.jsonl"
+    write_predictions(TEST, baseline_predictor, pred)
+    assert len(load_predictions(pred)) == len(TEST)
+    out = tmp_path / "reports" / "run1" / "comparison.md"
+    main(["--data", str(data), "--pred", f"slm={pred}", "--out", str(out)])
+    assert "| slm | " in out.read_text(encoding="utf-8")
