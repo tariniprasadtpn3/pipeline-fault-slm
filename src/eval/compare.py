@@ -11,7 +11,9 @@ the built-in `rule-baseline`), which would silently replace a row of the report,
 and a predictions file that gives one id twice (for example two runs appended
 together), since only the last output would be scored. Every line needs an "id"
 and an "output" holding the raw model text as a string: an output saved as a
-nested JSON object is refused rather than silently scored as invalid.
+nested JSON object is refused rather than silently scored as invalid. Stored
+outputs are replayed by prompt, so two records with the same prompt but different
+predictions are refused too.
 
 CLI:
     python -m src.eval.compare --data data/test.jsonl \
@@ -32,8 +34,22 @@ Predictor = Callable[[str], str]
 
 
 def predictions_predictor(records: Iterable[dict], preds: Dict[str, str]) -> Predictor:
-    """Predictor replaying stored outputs, looked up by record id via its prompt."""
-    by_prompt = {r["prompt"]: preds.get(r["id"], "") for r in records}
+    """Predictor replaying stored outputs, looked up by record id via its prompt.
+
+    A predictor only sees the prompt, so records that share one must have the
+    same output. Raises ValueError otherwise (including when only one of them
+    has a prediction) instead of scoring one record with another's output.
+    """
+    by_prompt: Dict[str, str] = {}
+    first_id: Dict[str, str] = {}
+    for r in records:
+        prompt, output = r["prompt"], preds.get(r["id"], "")
+        if by_prompt.setdefault(prompt, output) != output:
+            raise ValueError(
+                f"records {first_id[prompt]!r} and {r['id']!r} have the same prompt "
+                "but different predictions"
+            )
+        first_id.setdefault(prompt, r["id"])
     return lambda prompt: by_prompt.get(prompt, "")
 
 
@@ -121,7 +137,10 @@ def main(argv: Optional[List[str]] = None) -> None:
                 "prediction and count as invalid",
                 file=sys.stderr,
             )
-        systems[name] = predictions_predictor(records, preds)
+        try:
+            systems[name] = predictions_predictor(records, preds)
+        except ValueError as e:
+            ap.error(f"{name} ({path}): {e}")
     text = format_comparison(compare(records, systems))
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:

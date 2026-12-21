@@ -149,3 +149,34 @@ def test_replayed_write_predictions_scores_like_the_original(tmp_path):
     replay = predictions_predictor(TEST, load_predictions(path))
     reps = compare(TEST, {"orig": baseline_predictor, "replay": replay})
     assert reps["orig"].exact_match == reps["replay"].exact_match == 1.0
+
+
+def _twins():
+    """Two records that differ only by id, as a hand-made split might hold."""
+    return [dict(TEST[0], id="A"), dict(TEST[0], id="B")]
+
+
+@pytest.mark.parametrize("second", [{"B": "junk"}, {}], ids=["differs", "missing"])
+def test_predictions_refuse_conflicting_outputs_for_a_shared_prompt(second):
+    records = _twins()
+    with pytest.raises(ValueError, match="'A' and 'B' have the same prompt"):
+        predictions_predictor(records, {"A": records[0]["completion"], **second})
+
+
+def test_predictions_allow_a_shared_prompt_with_the_same_output():
+    records = _twins()
+    preds = {r["id"]: r["completion"] for r in records}
+    rep = compare(records, {"m": predictions_predictor(records, preds)})["m"]
+    assert rep.n == rep.exact == 2
+
+
+def test_cli_refuses_conflicting_outputs_for_a_shared_prompt(tmp_path, capsys):
+    records = _twins()
+    data = _write_jsonl(tmp_path / "test.jsonl", records)
+    pred = _write_jsonl(tmp_path / "p.jsonl", [_oracle_rows(records)[0], {"id": "B", "output": "junk"}])
+    out = tmp_path / "comparison.md"
+    with pytest.raises(SystemExit) as exc:
+        main(["--data", str(data), "--pred", f"slm={pred}", "--out", str(out)])
+    assert exc.value.code == 2 and not out.exists()
+    err = capsys.readouterr().err
+    assert str(pred) in err and "have the same prompt" in err

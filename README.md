@@ -212,6 +212,10 @@ file that repeats an id (for example two runs appended together) is refused too,
 rather than scoring only the last output for that record. A line without an `id`
 or without a string `output` is refused as well: an action saved as a nested
 JSON object instead of raw model text would otherwise be scored as invalid.
+Stored outputs are replayed by prompt, so a split in which two records share a
+prompt but their predictions differ (or only one has a prediction) is refused
+rather than scoring one record with the other's output. The builders' splits have
+a random timestamp and run id in every log, so this is aimed at hand-made files.
 
 The training notebook produces both model files: `hf_predictor(model, tokenizer)`
 in `src/inference/hf.py` runs a chat model on the test prompts and
