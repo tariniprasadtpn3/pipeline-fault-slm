@@ -184,3 +184,17 @@ def test_a_column_name_with_a_dash_is_no_answer_rather_than_a_partial_match():
         "ERROR duplicate values for 'order-id' detected\n"
     )
     assert diagnose(log) is None
+
+
+def test_a_late_window_with_equal_start_and_end_is_no_answer():
+    log = _HEADER + "WARN late events dropped for window 2026-01-01T06:00 to 2026-01-01T06:00"
+    assert diagnose(log) is None
+
+
+def test_rule_matching_is_case_sensitive_so_an_uppercased_message_is_no_answer():
+    assert diagnose(_HEADER + "ERROR DUPLICATE VALUES FOR 'order_id' FOUND") is None
+
+
+def test_diagnose_does_not_accept_a_target_only_in_an_unrelated_word():
+    # "target=" must name a table; a bare "target=" with no word characters gives no table.
+    assert diagnose("run target= ERROR duplicate values for 'order_id' found") is None
