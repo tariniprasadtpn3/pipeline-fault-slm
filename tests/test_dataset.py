@@ -118,3 +118,21 @@ def test_write_jsonl_creates_missing_parents_and_empty_file_for_no_records(tmp_p
     target = tmp_path / "a" / "b" / "empty.jsonl"
     write_jsonl([], target)
     assert target.exists() and target.read_text() == ""
+
+
+def test_system_prompt_lists_exactly_the_action_vocabulary():
+    from src.dataset.builder import SYSTEM_PROMPT
+
+    listed = SYSTEM_PROMPT.split("Allowed actions: ", 1)[1].rstrip(".").split(", ")
+    assert listed == list(ACTIONS)
+
+
+def test_every_record_completion_passes_the_schema_and_system_prompt_is_shared():
+    from src.agent import parse_action
+
+    splits = build_dataset(n=60, seed=7)
+    records = [to_record(s) for name in splits for s in splits[name]]
+    assert records
+    assert len({r["messages"][0]["content"] for r in records}) == 1
+    for r in records:
+        assert parse_action(r["completion"]).ok, r["id"]
