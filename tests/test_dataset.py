@@ -131,7 +131,7 @@ def test_every_record_completion_passes_the_schema_and_system_prompt_is_shared()
     from src.agent import parse_action
 
     splits = build_dataset(n=60, seed=7)
-    records = [to_record(s) for name in splits for s in splits[name]]
+    records = [r for name in splits for r in splits[name]]
     assert records
     assert len({r["messages"][0]["content"] for r in records}) == 1
     for r in records:
