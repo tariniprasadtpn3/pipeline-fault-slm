@@ -106,3 +106,31 @@ def test_exact_matches_never_exceed_action_matches_or_valid_outputs():
     assert rep.exact <= rep.action_correct <= rep.valid <= rep.n
     for s in rep.per_fault.values():
         assert s["exact"] <= s["action"] <= s["valid"] <= s["n"]
+
+
+def test_wrong_but_valid_action_is_valid_not_correct_and_named_in_confusion():
+    # Always answer with one fixed valid action: valid everywhere, correct only
+    # for faults whose label is that action, and never marked <invalid>.
+    fixed = json.dumps({"action": "deduplicate", "params": {"key": "order_id", "table": "orders", "keep": "latest"}})
+    rep = evaluate(TEST, lambda p: fixed)
+    assert rep.valid == rep.n
+    assert rep.action_correct < rep.n
+    for row in rep.confusion.values():
+        assert set(row) == {"deduplicate"}
+    assert INVALID not in {k for row in rep.confusion.values() for k in row}
+
+
+def test_per_fault_stats_are_independent_when_only_one_fault_is_answered():
+    target_fault = TEST[0]["fault_type"]
+    by_prompt = {r["prompt"]: r for r in TEST}
+
+    def only_one_fault(prompt):
+        rec = by_prompt[prompt]
+        return rec["completion"] if rec["fault_type"] == target_fault else "nope"
+
+    rep = evaluate(TEST, only_one_fault)
+    for fault, s in rep.per_fault.items():
+        if fault == target_fault:
+            assert s["exact"] == s["n"] > 0
+        else:
+            assert s["valid"] == s["action"] == s["exact"] == 0
