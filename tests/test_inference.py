@@ -5,6 +5,7 @@ from src.baseline import diagnose
 from src.dataset import build_dataset
 from src.eval import evaluate
 from src.inference import ActionModel, MockModel, action_json_schema, extract_json_object
+from src.inference.wrapper import PREFILL
 
 TEST = build_dataset(n=60, seed=3)["test"]
 GOOD = {"action": "deduplicate", "params": {"key": "event_id", "table": "orders", "keep": "latest"}}
@@ -161,3 +162,33 @@ def test_as_predictor_passes_the_log_without_prompt_framing():
     predictor(TEST[0]["prompt"])
     user_turn = model.calls[0][0][1]["content"]
     assert user_turn == TEST[0]["prompt"]
+
+
+def test_constructor_rejects_negative_retries_and_empty_script():
+    import pytest
+
+    with pytest.raises(ValueError):
+        ActionModel(MockModel(["x"]), max_retries=-1)
+    with pytest.raises(ValueError):
+        MockModel([])
+
+
+def test_mock_model_repeats_its_last_reply_once_the_script_runs_out():
+    model = MockModel(["first", "last"])
+    outs = [model([], "p") for _ in range(4)]
+    assert outs == ["first", "last", "last", "last"]
+    assert len(model.calls) == 4
+
+
+def test_as_predictor_returns_last_raw_output_when_every_attempt_is_invalid():
+    model = MockModel(['bad one', 'bad two'])
+    predictor = ActionModel(model, max_retries=1).as_predictor()
+    out = predictor(TEST[0]["prompt"])
+    assert len(model.calls) == 2
+    assert out == PREFILL + "bad two"
+
+
+def test_as_predictor_returns_json_for_a_valid_action():
+    model = MockModel([json.dumps(GOOD)])
+    out = ActionModel(model).as_predictor()(TEST[0]["prompt"])
+    assert json.loads(out) == GOOD
