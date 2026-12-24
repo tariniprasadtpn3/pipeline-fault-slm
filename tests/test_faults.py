@@ -145,3 +145,14 @@ def test_action_json_has_no_whitespace_padding_and_sorted_keys():
         text = s.action_json()
         assert text == text.strip()
         assert list(json.loads(text)) == sorted(json.loads(text))
+
+
+def test_logs_never_leak_the_action_name_or_fault_label():
+    # A log that names its own answer would let a model score well by copying it.
+    for seed in (1, 7, 42):
+        for sample in generate_faults(120, seed=seed):
+            text = sample.log.lower()
+            for action in ACTIONS:
+                assert action not in text, (sample.sample_id, action)
+            for fault in FAULT_TYPES:
+                assert fault not in text, (sample.sample_id, fault)
