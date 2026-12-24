@@ -107,3 +107,41 @@ def test_generated_params_are_internally_consistent_across_seeds():
                 assert p["source"] != p["target"]
             if s.fault_type == "partition_skew":
                 assert p["partitions"] in (64, 128, 256)
+
+
+def test_negative_n_raises():
+    with pytest.raises(ValueError):
+        generate_faults(-5)
+
+
+def test_sample_ids_are_zero_padded_and_cover_exactly_one_to_n():
+    samples = generate_faults(13, seed=5)
+    assert sorted(s.sample_id for s in samples) == [f"FLT{i:05d}" for i in range(1, 14)]
+
+
+def test_non_multiple_n_gives_each_fault_type_floor_or_ceil_share():
+    counts = {f: 0 for f in FAULT_TYPES}
+    for s in generate_faults(20):
+        counts[s.fault_type] += 1
+    assert sum(counts.values()) == 20
+    assert set(counts.values()) <= {3, 4}
+
+
+def test_single_sample_is_valid():
+    (s,) = generate_faults(1)
+    assert s.fault_type in FAULT_TYPES and s.action["action"] in ACTIONS
+
+
+def test_fault_sample_is_immutable():
+    import dataclasses
+
+    s = generate_faults(1)[0]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        s.log = "changed"
+
+
+def test_action_json_has_no_whitespace_padding_and_sorted_keys():
+    for s in generate_faults(12):
+        text = s.action_json()
+        assert text == text.strip()
+        assert list(json.loads(text)) == sorted(json.loads(text))
