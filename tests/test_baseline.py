@@ -198,3 +198,9 @@ def test_rule_matching_is_case_sensitive_so_an_uppercased_message_is_no_answer()
 def test_diagnose_does_not_accept_a_target_only_in_an_unrelated_word():
     # "target=" must name a table; a bare "target=" with no word characters gives no table.
     assert diagnose("run target= ERROR duplicate values for 'order_id' found") is None
+
+
+def test_partition_hint_of_one_is_accepted_and_leading_zeros_are_read_as_a_number():
+    assert diagnose(_skew_log(1))["params"]["partitions"] == 1
+    assert diagnose(_skew_log("064"))["params"]["partitions"] == 64
+    assert diagnose(_skew_log("000")) is None
