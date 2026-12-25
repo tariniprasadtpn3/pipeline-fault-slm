@@ -364,3 +364,17 @@ def test_add_column_mapping_counts_only_rows_with_the_source_and_leaves_the_rest
     assert rep.changed == 2
     assert out.rows == ({"id": 1, "customer_id": "a"}, {"id": 2}, {"id": 3, "customer_id": None})
     assert out.source == t.source and out.quarantine == t.quarantine
+
+
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        ("2026-03-01T11:00", "2026-03-01T10:00"),  # inverted
+        ("2026-03-01T10:00", "2026-03-01T10:00"),  # empty
+    ],
+)
+def test_replay_window_refuses_an_empty_or_inverted_window_and_leaves_the_table_alone(start, end):
+    t = ToyTable("events", rows=(), source=(event(),))
+    with pytest.raises(ToolError, match="before end"):
+        T.replay_window(t, start, end)
+    assert t.rows == () and t.quarantine == ()
