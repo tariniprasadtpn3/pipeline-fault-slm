@@ -160,3 +160,27 @@ def test_audit_file_appends_across_runs_and_steps_restart(tmp_path):
         _loop([DEDUPE], audit_path=str(path)).run(_table(), "dups")
     entries = [json.loads(line) for line in path.read_text().splitlines()]
     assert len(entries) == 2 and [e["step"] for e in entries] == [1, 1]
+
+
+def test_empty_allow_list_blocks_every_action_and_audits_it(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    t = _table()
+    res = _loop([DEDUPE], allowed_actions=[], audit_path=str(path)).run(t, "dups")
+    assert res.stopped == "blocked" and res.table is t and len(t.rows) == 3
+    entry = json.loads(path.read_text().splitlines()[0])
+    assert entry["status"] == "blocked" and entry["action"] == DEDUPE
+    assert "deduplicate" in entry["reason"]
+
+
+def test_allow_list_accepts_any_iterable_and_ignores_duplicates():
+    res = _loop([DEDUPE], allowed_actions=iter(["deduplicate", "deduplicate"])).run(_table(), "dups")
+    assert res.stopped == "done" and len(res.table.rows) == 2
+
+
+def test_blocked_and_invalid_steps_reach_the_audit_file_with_dry_run_flag(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    _loop(['not json'], dry_run=True, audit_path=str(path)).run(_table(), "x")
+    _loop([DEDUPE], dry_run=True, allowed_actions=["replay_window"], audit_path=str(path)).run(_table(), "x")
+    entries = [json.loads(line) for line in path.read_text().splitlines()]
+    assert [e["status"] for e in entries] == ["invalid_output", "blocked"]
+    assert all(e["dry_run"] is True and e["ts"] == "2026-01-01T00:00:00Z" for e in entries)
