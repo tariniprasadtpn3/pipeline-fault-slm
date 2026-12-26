@@ -204,3 +204,17 @@ def test_partition_hint_of_one_is_accepted_and_leading_zeros_are_read_as_a_numbe
     assert diagnose(_skew_log(1))["params"]["partitions"] == 1
     assert diagnose(_skew_log("064"))["params"]["partitions"] == 64
     assert diagnose(_skew_log("000")) is None
+
+
+def test_timestamp_rule_ignores_what_the_unparseable_value_looks_like():
+    for bad in ["", "   ", "not-a-date", "2026-13-45 99:99", "été 2026", "12/31/2026 10:00 PM"]:
+        log = f"target=events\nERROR cannot parse timestamp '{bad}' in column 'event_ts'"
+        assert diagnose(log) == {
+            "action": "normalize_timestamps",
+            "params": {"column": "event_ts", "table": "events", "timezone": "UTC"},
+        }
+
+
+def test_timestamp_rule_without_a_quoted_column_is_no_answer():
+    assert diagnose("target=events\nERROR cannot parse timestamp 'x' in column event_ts") is None
+    assert diagnose("target=events\nERROR cannot parse timestamp 'x' in column ''") is None
