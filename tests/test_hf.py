@@ -37,3 +37,26 @@ def test_write_predictions_calls_the_model_once_per_record(tmp_path):
     seen = []
     write_predictions(TEST, lambda p: seen.append(p) or "", tmp_path / "p.jsonl")
     assert seen == [r["prompt"] for r in TEST]
+
+
+def test_predictor_defaults_to_greedy_decoding_with_96_new_tokens():
+    model = StubModel()
+    hf_predictor(model, StubTokenizer())("p")
+    (call,) = model.calls
+    assert call["max_new_tokens"] == 96 and call["do_sample"] is False
+
+
+def test_predictor_returns_empty_text_when_nothing_is_generated():
+    model, tok = StubModel(), StubTokenizer(lambda adapter_on: "")
+    assert hf_predictor(model, tok)("p") == ""
+
+
+def test_predictor_calls_are_independent_and_use_the_given_prompt_each_time():
+    model, tok = StubModel(), StubTokenizer()
+    predict = hf_predictor(model, tok)
+    predict("first")
+    predict("second")
+    users = [conv[1]["content"] for conv in tok.conversations]
+    assert users == ["first", "second"]
+    assert all(len(conv) == 2 for conv in tok.conversations)
+    assert len(model.calls) == 2
