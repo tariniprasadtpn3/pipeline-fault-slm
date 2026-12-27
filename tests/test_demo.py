@@ -150,3 +150,13 @@ def test_diagnose_log_matches_the_ground_truth_for_a_generated_log():
     sample = sample_for("partition_skew")
     result = diagnose_log(sample.log, RuleModel())
     assert result.ok and result.action == sample.action
+
+
+@pytest.mark.parametrize("fault", FAULT_TYPES)
+def test_apply_does_not_mutate_the_toy_table_and_rebuilds_identically(fault):
+    sample = sample_for(fault)
+    before = toy_table(sample)
+    run = run_sample(sample, RuleModel(), apply=True)
+    assert run.table != before  # the remediation really changed something
+    assert toy_table(sample) == before  # a fresh build is unaffected by the run
+    assert run.stopped in {"done", "max_steps"}
