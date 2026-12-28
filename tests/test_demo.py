@@ -160,3 +160,33 @@ def test_apply_does_not_mutate_the_toy_table_and_rebuilds_identically(fault):
     assert run.table != before  # the remediation really changed something
     assert toy_table(sample) == before  # a fresh build is unaffected by the run
     assert run.stopped in {"done", "max_steps"}
+
+
+def test_predictor_name_is_escaped():
+    _, page = call(make_app(predictor="<b>evil</b> & co"))
+    assert "&lt;b&gt;evil&lt;/b&gt; &amp; co" in page
+    assert "<b>evil</b>" not in page
+
+
+def test_whitespace_only_log_falls_back_to_the_sample_form():
+    _, page = call(make_app(), {"fault": "null_spike", "seed": "3", "log": "  \r\n \n "})
+    assert "Agent step: dry_run" in page and "not executed" not in page
+
+
+def test_seed_with_surrounding_whitespace_is_accepted_and_matches_plain_seed():
+    app = make_app()
+    status, padded = call(app, {"fault": "null_spike", "seed": " 3 "})
+    assert status.startswith("200")
+    _, plain = call(app, {"fault": "null_spike", "seed": "3"})
+    assert padded.split("<h2>Failure log</h2>")[1] == plain.split("<h2>Failure log</h2>")[1]
+
+
+def test_log_takes_precedence_over_a_bad_seed_and_unknown_fault():
+    log = sample_for("late_data").log
+    status, page = call(make_app(), {"fault": "disk_full", "seed": "abc", "log": log})
+    assert status.startswith("200") and "not executed" in page
+
+
+def test_apply_flag_is_only_set_by_the_exact_value_one():
+    _, page = call(make_app(), {"fault": "null_spike", "apply": "yes"})
+    assert "Agent step: dry_run" in page and " checked" not in page
