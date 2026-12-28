@@ -136,3 +136,27 @@ def test_every_record_completion_passes_the_schema_and_system_prompt_is_shared()
     assert len({r["messages"][0]["content"] for r in records}) == 1
     for r in records:
         assert parse_action(r["completion"]).ok, r["id"]
+
+
+def test_no_prompt_is_shared_between_splits():
+    # Identical logs in train and test would leak the answer into evaluation.
+    ds = build_dataset(300, seed=5)
+    seen = {}
+    for name, records in ds.items():
+        for r in records:
+            assert seen.setdefault(r["prompt"], name) == name, f"prompt shared across splits: {r['id']}"
+
+
+def test_custom_ratios_reach_build_dataset_and_keep_every_fault_type():
+    ds = build_dataset(300, seed=2, ratios=(0.6, 0.2, 0.2))
+    assert (len(ds["train"]), len(ds["val"]), len(ds["test"])) == (180, 60, 60)
+    for records in ds.values():
+        assert {r["fault_type"] for r in records} == set(FAULT_TYPES)
+
+
+def test_written_files_hold_exactly_the_built_records(tmp_path):
+    paths = write_splits(tmp_path, n=60, seed=4)
+    built = build_dataset(60, seed=4)
+    for name, path in paths.items():
+        lines = path.read_text(encoding="utf-8").splitlines()
+        assert [json.loads(line) for line in lines] == built[name]
