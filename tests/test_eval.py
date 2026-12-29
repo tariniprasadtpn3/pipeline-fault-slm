@@ -134,3 +134,34 @@ def test_per_fault_stats_are_independent_when_only_one_fault_is_answered():
             assert s["exact"] == s["n"] > 0
         else:
             assert s["valid"] == s["action"] == s["exact"] == 0
+
+
+def test_baseline_predictor_handles_a_prompt_without_the_log_markers():
+    # no "Failure log:" header and no trailing instruction: the whole text is the log
+    assert baseline_predictor("") == "no action"
+    assert baseline_predictor("all good, nothing to see") == "no action"
+
+
+def test_a_raising_predictor_propagates_instead_of_being_scored_as_invalid():
+    def boom(prompt):
+        raise RuntimeError("model crashed")
+
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        evaluate(TEST[:1], boom)
+
+
+def test_format_report_counts_every_invalid_output_in_the_confusion_column():
+    rec = TEST[0]
+    outputs = iter(["x", "{}", "nope"])
+    rep = evaluate([rec, rec, rec], lambda prompt: next(outputs))
+    text = format_report(rep, "m")
+    assert f"{INVALID}=3" in text
+    assert text.splitlines()[0].startswith("m: n=3")
+
+
+def test_non_string_predictor_output_is_rejected_cleanly():
+    rep = evaluate(TEST[:2], lambda prompt: None)
+    assert rep.n == 2 and rep.valid == 0
+    assert sum(rep.confusion[TEST[0]["fault_type"]].values()) >= 1
