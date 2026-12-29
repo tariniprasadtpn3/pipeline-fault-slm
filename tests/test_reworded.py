@@ -100,3 +100,17 @@ def test_variant_wraps_around_and_reword_leaves_the_sample_untouched():
         assert reword(sample, n + 1).log == reword(sample, 1).log
         assert reword(sample, 0).sample_id == sample.sample_id + "-R"
         assert (sample.sample_id, sample.log, dict(sample.action)) == before
+
+
+def test_build_is_deterministic_and_seed_sensitive():
+    first = build_reworded_test(60, seed=3)
+    assert build_reworded_test(60, seed=3) == first
+    assert build_reworded_test(60, seed=4) != first
+
+
+def test_cli_creates_a_missing_output_folder(tmp_path):
+    out = tmp_path / "nested" / "data"
+    main(["--out", str(out), "--n", "30", "--seed", "1"])
+    lines = (out / "test_reworded.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == len(build_reworded_test(30, seed=1))
+    assert all(json.loads(line)["id"].endswith("-R") for line in lines)
