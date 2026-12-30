@@ -9,7 +9,7 @@ from src.dataset.builder import build_dataset, build_prompt, split_samples
 from src.dataset.reworded import HEADER_LINES, TEMPLATES, build_reworded_test, main, reword
 from src.eval.compare import predictions_predictor
 from src.eval.harness import evaluate
-from src.faults import FAULT_TYPES, generate_faults
+from src.faults import ACTIONS, FAULT_TYPES, generate_faults
 
 # Params with one allowed or default value, which a log does not need to spell out.
 CONSTANT_PARAMS = {"condition", "keep", "timezone"}
@@ -114,3 +114,13 @@ def test_cli_creates_a_missing_output_folder(tmp_path):
     lines = (out / "test_reworded.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == len(build_reworded_test(30, seed=1))
     assert all(json.loads(line)["id"].endswith("-R") for line in lines)
+
+
+def test_reworded_logs_never_leak_the_action_name_or_fault_label():
+    # A rephrased log that names its own answer would let a model score well by copying it.
+    for sample, variant in ALL_VARIANTS:
+        text = reword(sample, variant).log.lower()
+        for action in ACTIONS:
+            assert action not in text, (sample.sample_id, variant, action)
+        for fault in FAULT_TYPES:
+            assert fault not in text, (sample.sample_id, variant, fault)
