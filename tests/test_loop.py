@@ -184,3 +184,32 @@ def test_blocked_and_invalid_steps_reach_the_audit_file_with_dry_run_flag(tmp_pa
     entries = [json.loads(line) for line in path.read_text().splitlines()]
     assert [e["status"] for e in entries] == ["invalid_output", "blocked"]
     assert all(e["dry_run"] is True and e["ts"] == "2026-01-01T00:00:00Z" for e in entries)
+
+
+def test_next_log_sees_the_table_after_each_applied_step():
+    seen = []
+
+    def next_log(t):
+        seen.append(len(t.rows))
+        return "nulls" if len(seen) == 1 else None
+
+    res = _loop([DEDUPE, QUAR]).run(_table(), "dups", next_log=next_log)
+    assert seen == [2, 1] and res.stopped == "done"
+
+
+def test_audit_steps_are_numbered_in_order_and_use_known_statuses():
+    from src.agent.loop import STATUSES
+
+    res = _loop([DEDUPE, QUAR, DEDUPE], max_steps=3).run(_table(), "a", next_log=lambda t: "again")
+    assert [e["step"] for e in res.audit] == [1, 2, 3]
+    assert all(e["status"] in STATUSES for e in res.audit)
+
+
+def test_model_error_stop_does_not_call_next_log():
+    class Boom:
+        def predict(self, log):
+            raise RuntimeError("out of memory")
+
+    calls = []
+    res = AgentLoop(Boom(), clock=lambda: NOW).run(_table(), "a", next_log=lambda t: calls.append(1) or "x")
+    assert res.stopped == "model_error" and calls == []
