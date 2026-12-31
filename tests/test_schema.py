@@ -189,3 +189,10 @@ def test_replay_window_with_equal_start_and_end_is_rejected():
 def test_non_string_or_empty_action_name_is_rejected(name):
     r = validate_action({"action": name, "params": {}})
     assert not r.ok and r.action is None
+
+
+def test_param_schemas_cover_exactly_the_params_in_use():
+    from src.agent.schema import PARAM_SCHEMAS
+
+    used = {p for spec in ACTION_PARAMS.values() for p in spec}
+    assert set(PARAM_SCHEMAS) == used, "stale or missing JSON Schema entry for a param"
