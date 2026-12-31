@@ -218,3 +218,13 @@ def test_timestamp_rule_ignores_what_the_unparseable_value_looks_like():
 def test_timestamp_rule_without_a_quoted_column_is_no_answer():
     assert diagnose("target=events\nERROR cannot parse timestamp 'x' in column event_ts") is None
     assert diagnose("target=events\nERROR cannot parse timestamp 'x' in column ''") is None
+
+
+def test_non_ascii_table_or_column_names_are_no_answer_not_an_invalid_action():
+    # The rules read \w+ (which includes accented letters) but the action schema
+    # only allows plain identifiers, so such logs must give None, never a bad action.
+    assert diagnose("run target=ordérs\nERROR duplicate values for 'order_id' found") is None
+    assert diagnose("run target=orders\nERROR duplicate values for 'idé' found") is None
+    assert diagnose("run target=orders\nERROR cannot parse timestamp 'x' in column 'événement'") is None
+    # the same logs with ASCII names are diagnosed normally
+    assert diagnose("run target=orders\nERROR duplicate values for 'order_id' found") is not None
