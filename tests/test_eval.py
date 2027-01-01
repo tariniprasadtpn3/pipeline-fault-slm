@@ -165,3 +165,22 @@ def test_non_string_predictor_output_is_rejected_cleanly():
     rep = evaluate(TEST[:2], lambda prompt: None)
     assert rep.n == 2 and rep.valid == 0
     assert sum(rep.confusion[TEST[0]["fault_type"]].values()) >= 1
+
+
+def test_param_key_order_and_whitespace_do_not_affect_exact_match():
+    by_prompt = {r["prompt"]: json.loads(r["completion"]) for r in TEST}
+
+    def reordered(prompt):
+        action = by_prompt[prompt]
+        params = {k: action[k] for k in reversed(list(action)) if k != "action"}
+        return "  " + json.dumps({**params, "action": action["action"]}, indent=2) + "\n\n"
+
+    rep = evaluate(TEST, reordered)
+    assert rep.valid_json_rate == rep.action_accuracy == rep.exact_match == 1.0
+
+
+def test_confusion_counts_per_fault_sum_to_that_faults_n():
+    rep = evaluate(TEST, baseline_predictor)
+    for fault, stats in rep.per_fault.items():
+        assert sum(rep.confusion[fault].values()) == stats["n"]
+    assert sum(s["n"] for s in rep.per_fault.values()) == rep.n
