@@ -378,3 +378,18 @@ def test_replay_window_refuses_an_empty_or_inverted_window_and_leaves_the_table_
     with pytest.raises(ToolError, match="before end"):
         T.replay_window(t, start, end)
     assert t.rows == () and t.quarantine == ()
+
+
+def test_renaming_a_column_to_itself_is_refused_and_leaves_the_table_intact():
+    from src.baseline import diagnose
+
+    log = (
+        "2026-01-01 00:00:00 INFO  [p] starting run-1 target=orders\n"
+        "ERROR expected column 'a' not found; unexpected column 'a' present"
+    )
+    action = diagnose(log)
+    assert action["params"]["source"] == action["params"]["target"] == "a"
+    t = ToyTable("orders", rows=({"a": 1},))
+    with pytest.raises(ToolError):
+        apply_action(t, action)
+    assert t.rows == ({"a": 1},)
