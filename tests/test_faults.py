@@ -156,3 +156,25 @@ def test_logs_never_leak_the_action_name_or_fault_label():
                 assert action not in text, (sample.sample_id, action)
             for fault in FAULT_TYPES:
                 assert fault not in text, (sample.sample_id, fault)
+
+
+def test_schema_drift_source_is_a_variant_of_the_target_and_late_window_is_one_to_six_hours():
+    from datetime import datetime
+
+    seen_suffix = seen_upper = False
+    for s in generate_faults(300, seed=5):
+        p = s.action["params"]
+        if s.fault_type == "schema_drift":
+            src, tgt = p["source"], p["target"]
+            if src == tgt.upper():
+                seen_upper = True
+            else:
+                assert src.startswith(f"{tgt}_v") and src[len(tgt) + 2:] in ("2", "3", "4")
+                seen_suffix = True
+        if s.fault_type == "late_data":
+            fmt = "%Y-%m-%dT%H:%M"
+            hours = (datetime.strptime(p["end"], fmt) - datetime.strptime(p["start"], fmt)).total_seconds() / 3600
+            assert hours in (1, 2, 3, 4, 5, 6)
+        if s.fault_type == "bad_timestamp":
+            assert p["timezone"] == "UTC"
+    assert seen_suffix and seen_upper
