@@ -192,3 +192,26 @@ def test_as_predictor_returns_json_for_a_valid_action():
     model = MockModel([json.dumps(GOOD)])
     out = ActionModel(model).as_predictor()(TEST[0]["prompt"])
     assert json.loads(out) == GOOD
+
+
+def test_empty_and_whitespace_replies_are_invalid_and_never_ok():
+    for reply in ("", "   \n"):
+        model = MockModel([reply])
+        res = ActionModel(model, max_retries=1).predict("log")
+        assert not res.ok and res.action is None
+        assert res.attempts == 2 and res.errors
+        assert res.raw_outputs[-1] == PREFILL + reply
+
+
+def test_a_reply_with_leading_whitespace_before_a_full_object_is_not_prefixed_twice():
+    model = MockModel(["\n  " + json.dumps(GOOD)])
+    res = ActionModel(model).predict("log")
+    assert res.ok and res.action == GOOD and res.attempts == 1
+    assert res.raw_outputs == ["\n  " + json.dumps(GOOD)]
+
+
+def test_a_successful_retry_clears_the_errors_of_earlier_attempts():
+    model = MockModel(["nonsense", json.dumps(GOOD)])
+    res = ActionModel(model, max_retries=2).predict("log")
+    assert res.ok and res.errors == [] and res.attempts == 2
+    assert len(res.raw_outputs) == 2
